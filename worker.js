@@ -433,7 +433,10 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
-    const blocked = scraperBlock(request, pathname);
+    const trustedRead = (request.method === "GET" || request.method === "HEAD") &&
+      (env.SIKHI_AGENT_KEYS || "").split(",").map(key => key.trim()).filter(Boolean)
+        .includes(request.headers.get("x-sikhi-agent") || "");
+    const blocked = trustedRead ? null : scraperBlock(request, pathname);
     if (blocked) return blocked;
     if (pathname.startsWith('/media/')) {
       let key; try { key=decodeURIComponent(pathname.slice(7)); } catch { return new Response('Not found',{status:404}); }
