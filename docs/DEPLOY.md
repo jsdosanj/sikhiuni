@@ -68,10 +68,10 @@ route.**
 on a DNS conflict for `sikhiuni.com`, it means a stale/conflicting DNS record already exists
 in the Cloudflare zone — delete the conflicting record and redeploy.
 
-`MAIL_FROM` still sends from `login@dosanjhlabs.com` (already verified as a sending domain in
-Resend). To switch outbound mail to `login@sikhiuni.com`: first verify `sikhiuni.com` as a
-sending domain in Resend (SPF/DKIM records), then update `MAIL_FROM` in `wrangler.toml` and
-redeploy.
+`MAIL_FROM` in `wrangler.toml` sends from `Sikhi University <login@sikhiuni.com>`;
+`sikhiuni.com` is the verified sending domain in Resend. Contact, feedback and audit-alert
+mail goes from `akaal@sikhi.io` when `CONTACT_RESEND_API_KEY` is set, otherwise from
+`MAIL_FROM`.
 
 ## D1 schema & migrations
 The authoritative schema is `schema.sql`. Most tables are created with `IF NOT EXISTS`, and
@@ -202,8 +202,9 @@ wrangler r2 bucket create sikh-university-media
 wrangler d1 execute sikh-university --local --file schema.sql
 ```
 
-`RESEND_API_KEY` is a secret. Without it, `functions/api/auth/request.js` runs in dev mode
-and returns the magic link in the response instead of emailing it.
+`RESEND_API_KEY` is a secret. Without it, sign-up and password-reset codes are not emailed;
+the routes only log that the key is missing (local tests read the code from local D1). Magic-link sign-in was retired on 2026-09-06:
+`functions/api/auth/request.js` and `verify.js` now answer 410.
 
 ## Backups & restore (D1)
 Export a full snapshot:

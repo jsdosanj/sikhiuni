@@ -1,0 +1,171 @@
+// Text checks for the published legal page (site/legal.html, the source /legal is
+// built from) and the AI policy page. No DOM needed: the notices are read as text
+// and compared with the code they describe, so a change on either side that makes
+// them disagree fails here.
+import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { SKIP_SELECTOR } from "../web/src/lib/machine-translation";
+
+const legal = readFileSync("site/legal.html", "utf8");
+const main = legal.slice(legal.indexOf("<main"), legal.indexOf("</main>"));
+const paStart = main.indexOf('<section id="pa"');
+const panjabi = main.slice(paStart);
+// English text: everything in <main> before the Panjabi section, minus the short
+// Panjabi language note near the top.
+const english = main.slice(0, paStart).replace(/<div class="callout" lang="pa"[\s\S]*?<\/div>/, "");
+const aiPolicy = readFileSync("web/src/pages/ai-policy.astro", "utf8");
+const legalAstro = readFileSync("web/src/pages/legal.astro", "utf8");
+
+const OPERATOR_EN = "Since 1 December 2026, Jasvant Dosanjh operates the service personally from Washington, United States, and is the data controller.";
+const OPERATOR_PA = "1 ਦਸੰਬਰ 2026 ਤੋਂ, ਜਸਵੰਤ ਦੋਸਾਂਝ ਵਾਸ਼ਿੰਗਟਨ, ਸੰਯੁਕਤ ਰਾਜ ਅਮਰੀਕਾ ਤੋਂ ਨਿੱਜੀ ਤੌਰ ’ਤੇ ਇਹ ਸੇਵਾ ਚਲਾਉਂਦੇ ਹਨ ਅਤੇ ਡਾਟਾ ਕੰਟਰੋਲਰ ਹਨ।";
+const AGE_EN = "You must be 16 or over to have an account. Anyone can read the public pages without one.";
+const AGE_PA = "ਖਾਤਾ ਰੱਖਣ ਲਈ ਤੁਹਾਡੀ ਉਮਰ 16 ਸਾਲ ਜਾਂ ਵੱਧ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ। ਜਨਤਕ ਸਫ਼ੇ ਕੋਈ ਵੀ ਬਿਨਾਂ ਖਾਤੇ ਦੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ।";
+const PRECEDENCE_EN = "If the English and Panjabi versions differ, the English version applies.";
+const PRECEDENCE_PA = "ਜੇ ਅੰਗਰੇਜ਼ੀ ਅਤੇ ਪੰਜਾਬੀ ਰੂਪਾਂ ਵਿੱਚ ਫ਼ਰਕ ਹੋਵੇ, ਤਾਂ ਅੰਗਰੇਜ਼ੀ ਰੂਪ ਲਾਗੂ ਹੋਵੇਗਾ।";
+
+function filesUnder(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = path.join(dir, name);
+    return statSync(p).isDirectory() ? filesUnder(p) : p.endsWith(".js") ? [p] : [];
+  });
+}
+
+/** Every cookie name the server code can set: the *_COOKIE constants plus literal `name=...; Path=` strings. */
+function cookieNamesInCode(): string[] {
+  const names = new Set<string>();
+  for (const file of [...filesUnder("functions"), "worker.js"]) {
+    const src = readFileSync(file, "utf8");
+    for (const m of src.matchAll(/export const \w*COOKIE\w* = "([^"]+)"/g)) names.add(m[1]);
+    for (const m of src.matchAll(/[`"']([A-Za-z_][A-Za-z0-9_]*)=(?:\$\{[^}]*\}|[^;`"'\s]*); Path=/g)) names.add(m[1]);
+  }
+  return [...names].sort();
+}
+
+describe("operator, age rule and language precedence, in both languages", () => {
+  it("names the operator as the individual controller in English and Panjabi", () => {
+    expect(english).toContain(OPERATOR_EN);
+    expect(panjabi).toContain(OPERATOR_PA);
+  });
+  it("states the minimum age of 16 in English and Panjabi", () => {
+    expect(english).toContain(AGE_EN);
+    expect(panjabi).toContain(AGE_PA);
+  });
+  it("says the English version applies if the two differ, in both languages", () => {
+    expect(english).toContain(PRECEDENCE_EN);
+    expect(panjabi).toContain(PRECEDENCE_PA);
+  });
+  it("never uses the old company name", () => {
+    const name = ["Dosanjh", "Labs"].join(" ");
+    for (const text of [legal, aiPolicy, legalAstro]) expect(text).not.toContain(name);
+  });
+});
+
+describe("cookies", () => {
+  const names = cookieNamesInCode();
+  it("finds the cookies the code sets (sanity check on the scan)", () => {
+    expect(names).toContain("su_session");
+    expect(names.length).toBeGreaterThanOrEqual(6);
+  });
+  it.each(names)("lists %s in the English and the Panjabi cookie tables", (name) => {
+    const tag = `<code>${name}</code>`;
+    expect(english.slice(english.indexOf('id="cookies"'))).toContain(tag);
+    expect(panjabi.slice(panjabi.indexOf('id="pa-cookies"'))).toContain(tag);
+  });
+});
+
+describe("Panjabi text is never machine translated", () => {
+  it("the translator skips lang=pa and data-no-i18n", () => {
+    expect(SKIP_SELECTOR).toContain('[lang="pa"]');
+    expect(SKIP_SELECTOR).toContain("[data-no-i18n]");
+  });
+  it("every Panjabi block is marked lang=pa, data-no-i18n and translate=no", () => {
+    const blocks = [...main.matchAll(/<(section|div)\b[^>]*\blang="pa"[^>]*>/g)].map((m) => m[0]);
+    expect(blocks.length).toBeGreaterThanOrEqual(2);
+    for (const tag of blocks) {
+      expect(tag).toContain("data-no-i18n");
+      expect(tag).toContain('translate="no"');
+    }
+    expect(main.slice(paStart, paStart + 120)).toMatch(/^<section id="pa" lang="pa" data-no-i18n translate="no"/);
+  });
+  it("legal.astro keeps the Panjabi section intact (numbering only)", () => {
+    expect(legalAstro).toContain("<section id=\"pa\"");
+  });
+});
+
+describe("the Panjabi version runs parallel to the English", () => {
+  const pairs: [string, string][] = [
+    "terms", "accreditation", "privacy", "controller", "purposes", "other-sources", "religious-belief",
+    "activity-timer", "messages", "logs", "recipients", "family-sign-in", "studio", "transfers", "retention",
+    "deleting", "security", "children", "rights", "automated", "privacy-changes", "cookies",
+  ].map((id) => [id, `pa-${id}`]);
+  pairs.push(["about-policy", "pa-operator"]);
+  it.each(pairs)("#%s has a Panjabi counterpart #%s", (en, pa) => {
+    expect(english).toContain(`id="${en}"`);
+    expect(panjabi).toContain(`id="${pa}"`);
+  });
+  it("keeps the anchors the site footer links to", () => {
+    for (const id of ["privacy", "terms", "cookies", "content"]) expect(english).toContain(`id="${id}"`);
+  });
+});
+
+describe("English copy rules (UK English, plain punctuation, no compliance claims)", () => {
+  const aiBody = aiPolicy.replace(/<!--[\s\S]*?-->/g, "");
+  it("has no em dashes in the English legal text or the AI policy", () => {
+    for (const text of [english, aiBody]) expect(text).not.toMatch(/—|&mdash;/);
+  });
+  it("has no exclamation marks in the English legal text", () => {
+    expect(english).not.toContain("!");
+  });
+  it("never says the site complies with a law", () => {
+    for (const text of [legal, aiPolicy, legalAstro]) expect(text).not.toMatch(/\bcomplies\b|\bfully compliant\b|\bin compliance with\b/i);
+  });
+  it("says Panjabi, not Punjabi", () => {
+    expect(legal).not.toMatch(/Punjabi/);
+  });
+  it("no longer describes the retired magic-link sign-in", () => {
+    expect(legal).not.toMatch(/magic/i);
+  });
+});
+
+describe("facts in the notice match the code", () => {
+  it("the activity timer sends at most 120 seconds at a time, as the notice says", () => {
+    const heartbeat = readFileSync("functions/api/activity/heartbeat.js", "utf8");
+    expect(heartbeat).toContain("const MAX_SECONDS_PER_REQUEST = 120;");
+    expect(english).toContain("(at most 120 at a time)");
+    expect(english).toContain("There is not yet a setting to switch it off while you are signed in.");
+  });
+  it("audit retention periods (90 days network details, 180 days learning, 2 years) match _audit.js", () => {
+    const audit = readFileSync("functions/api/_audit.js", "utf8");
+    expect(audit).toContain("now - 90 * DAY");
+    expect(audit).toContain("now - 180 * DAY");
+    expect(audit).toContain("now - 730 * DAY");
+    expect(english).toContain("IP address, country and device details are erased after 90 days. Learning entries are deleted after 180 days and all other entries after 2 years.");
+  });
+  it("discloses that sign-in log entries keep the email address or username entered", () => {
+    const login = readFileSync("functions/api/auth/login.js", "utf8");
+    expect(login).toMatch(/logEvent\(env, \{ id: u\.id, role: u\.role \}, "login", identifier/);
+    expect(english).toContain("also record the email address or username that was entered");
+  });
+  it("notification retention (90 days read, 180 days all) matches _notify.js", () => {
+    const notify = readFileSync("functions/api/_notify.js", "utf8");
+    expect(notify).toContain("now - 90 * DAY");
+    expect(notify).toContain("now - 180 * DAY");
+    expect(english).toContain("In-app notifications are kept for up to 180 days (read ones 90 days).");
+  });
+  it("the translation cache lifetime (180 days) matches translate.js", () => {
+    expect(readFileSync("functions/api/translate.js", "utf8")).toContain("expirationTtl: 60 * 60 * 24 * 180");
+    expect(english).toContain("translated page text is stored for 180 days");
+  });
+  it("server logs are described as every request, matching wrangler.toml sampling", () => {
+    expect(readFileSync("wrangler.toml", "utf8")).toMatch(/head_sampling_rate = 1\b/);
+    expect(english).toContain("record every request to our server (not a sample)");
+  });
+  it("docs/DEPLOY.md names the sender wrangler.toml actually uses", () => {
+    const from = /MAIL_FROM = "[^"]*<([^>]+)>"/.exec(readFileSync("wrangler.toml", "utf8"))![1];
+    const deploy = readFileSync("docs/DEPLOY.md", "utf8");
+    expect(deploy).toContain(from);
+    expect(deploy).not.toMatch(/login@dosanjhlabs\.com/);
+    expect(deploy).not.toMatch(/returns the magic link/);
+  });
+});

@@ -23,24 +23,34 @@ for (const c of candidates) {
 }
 if (!inner) inner = '<p>Terms &amp; Privacy are being prepared.</p>';
 
-// Numbering is presentation, not wording: the source has 8 real <h2>
-// sections (Terms / Accreditation / Privacy / AI-content / Content-licensing
-// / Disclaimer / Accessibility / Governing-law) and none of them carry a
-// number of their own. Prefix each with a roman numeral, matching the
-// section-head convention used everywhere else on the redesigned site
-// (teachers.astro I/II, about.astro 01-04) -- the heading TEXT is untouched
-// byte-for-byte; only a decorative numeral <span> and a wrapping
-// <div class="rule-navy"> are inserted around it.
-const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
-let n = 0;
-inner = inner.replace(/<h2([^>]*)>/g, (_m, attrs) => {
-  const num = ROMAN[n] || String(n + 1);
-  n += 1;
-  return `<div class="legal-h2 rule-navy mt-10 flex items-baseline gap-3 pb-2"><span class="font-mono text-[11px] text-saffron-deep" aria-hidden="true">${num}</span><h2${attrs} class="m-0 text-[22px] font-bold leading-[1.15] tracking-[-.026em] text-navy">`;
-});
+// Numbering is presentation, not wording: the source's <h2> sections carry no
+// number of their own. Prefix each with a numeral, matching the section-head
+// convention used everywhere else on the redesigned site (teachers.astro I/II,
+// about.astro 01-04). The heading TEXT is untouched; only a decorative numeral
+// <span> and a wrapping <div class="rule-navy"> are inserted around it.
+// The English sections take roman numerals; the Panjabi version (the
+// <section id="pa"> block) restarts at one and uses Gurmukhi digits.
+const roman = (n: number) => {
+  const table: [number, string][] = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let out = '';
+  for (const [v, r] of table) while (n >= v) { out += r; n -= v; }
+  return out;
+};
+const gurmukhiDigits = (n: number) => String(n).replace(/[0-9]/g, (d) => String.fromCharCode(0x0A66 + Number(d)));
+const numberHeadings = (html: string, label: (n: number) => string) => {
+  let n = 0;
+  return html.replace(/<h2([^>]*)>/g, (_m, attrs) => {
+    n += 1;
+    return `<div class="legal-h2 rule-navy mt-10 flex items-baseline gap-3 pb-2"><span class="font-mono text-[11px] text-saffron-deep" aria-hidden="true">${label(n)}</span><h2${attrs} class="m-0 text-[22px] font-bold leading-[1.15] tracking-[-.026em] text-navy">`;
+  });
+};
+const paStart = inner.indexOf('<section id="pa"');
+inner = paStart === -1
+  ? numberHeadings(inner, roman)
+  : numberHeadings(inner.slice(0, paStart), roman) + numberHeadings(inner.slice(paStart), gurmukhiDigits);
 inner = inner.replace(/<\/h2>/g, '</h2></div>');
 ---
-<Base title="Terms & Privacy, Sikhi University" description="Sikhi University Terms of Service and Privacy Policy (GDPR/CCPA-aligned drafts)." ambient="none">
+<Base title="Terms & Privacy, Sikhi University" description="Sikhi University Terms of Service, Privacy Policy and cookies, in English and Panjabi." ambient="none">
   <section class="wrap max-w-3xl py-12 sm:py-14">
     <p class="eyebrow flex items-center gap-2.5 text-saffron-deep">
       <span aria-hidden="true" class="inline-block h-px w-6 bg-current opacity-50"></span>
@@ -78,5 +88,25 @@ inner = inner.replace(/<\/h2>/g, '</h2></div>');
     .legal .callout ul { @apply mt-2 border-t-0 pl-5; list-style: disc; }
     .legal .callout li { @apply border-b-0 py-0.5 text-muted; }
     .legal .callout li strong:first-child { @apply inline font-sans text-[15.5px] font-normal normal-case tracking-normal text-muted; }
+
+    /* Privacy subsections. */
+    .legal h3 { @apply mt-8 mb-1 text-[17px] font-bold leading-snug text-navy; }
+
+    /* Cookie and storage tables: scroll sideways inside the column on phones. */
+    .legal .table-wrap { @apply my-4 overflow-x-auto; }
+    .legal table { @apply w-full border-collapse font-sans text-[14px] leading-[1.5]; }
+    .legal th { @apply border-b-2 border-navy py-2 pr-3 text-left align-bottom font-mono text-[10.5px] font-semibold uppercase tracking-[.1em] text-muted; }
+    .legal td { @apply border-b border-line py-2 pr-3 align-top text-ink; }
+    .legal code { @apply rounded-[2px] bg-paper px-1 py-0.5 text-[0.9em]; overflow-wrap: anywhere; }
+
+    /* Panjabi version: Gurmukhi type, and no mono/uppercase eyebrow labels
+       (that treatment is for Latin text and garbles Gurmukhi). */
+    .legal [lang="pa"] { @apply font-gur; line-height: 1.85; }
+    .legal [lang="pa"] li strong:first-child,
+    .legal [lang="pa"] th,
+    .legal .callout[lang="pa"] strong:first-child {
+      font-family: inherit; text-transform: none; letter-spacing: normal; font-size: 1em;
+    }
+    .legal [lang="pa"] code { font-family: ui-monospace, monospace; }
   </style>
 </Base>
