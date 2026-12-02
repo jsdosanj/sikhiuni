@@ -1,5 +1,6 @@
 import { newId, json } from "../_lib.js";
 import { resetCodeTemplate } from "../../_email-templates.js";
+import { checkRateLimit } from "../_rate-limit.js";
 
 // POST /api/auth/forgot-password { email }  -> emails a 6-digit code
 //
@@ -38,6 +39,13 @@ export async function onRequestPost(context) {
   try { body = await request.json(); } catch { return json({ error: "bad request" }, 400); }
   const email = String(body?.email || "").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "Enter a valid email." }, 400);
+  // At most 5 codes an hour per address, on top of the per-IP limit in worker.js. Each
+  // code allows 8 guesses, so this caps guesses at one account however many addresses
+  // an attacker sends from (audit S1, 2026-12-02). Counted for every address, with or
+  // without an account, so the answer says nothing about whether one exists.
+  if (!(await checkRateLimit(env, "forgot:" + email, 5, 3600))) {
+    return json({ error: "Too many reset requests for this address. Please wait an hour and try again.", code: "too_many_requests" }, 429);
+  }
 
   // A psid is minted even for an unknown address so the response is
   // byte-identical either way. It simply never gets a row to match.

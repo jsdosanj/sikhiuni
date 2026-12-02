@@ -59,7 +59,9 @@ describe("POST /api/cohorts create", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(true);
-    expect(body.inviteCode).toMatch(/^[0-9A-F]{6}$/);
+    // 10 characters from a 30-letter alphabet with no lookalikes (audit S5):
+    // about 5.9 x 10^14 codes, against 16.7 million for the old 6 hex.
+    expect(body.inviteCode).toMatch(/^[ABCDEFGHJKMNPQRSTVWXYZ2-9]{10}$/);
   });
   it("admin can create for any course", async () => {
     const env = mockEnv({ user: ADMIN, ownsCourse: false });
@@ -94,6 +96,30 @@ describe("POST /api/cohorts join", () => {
     const body = await res.json();
     expect(body.ok).toBe(true);
     expect(body.courseId).toBe("found-crs");
+  });
+  it("an existing 6-character code still works", async () => {
+    const env = mockEnv({ user: LEARNER, cohortByCode: { id: "co1", course_id: "found-crs", name: "Camp A" } });
+    const res = await call(onRequestPost, env, req({ cookie: "s", body: { action: "join", code: "a1b2c3" } }));
+    expect(res.status).toBe(200);
+  });
+  it("each learner gets a limited number of join attempts an hour (audit S5)", async () => {
+    const env: any = mockEnv({ user: LEARNER, cohortByCode: null });
+    const counts = new Map<string, number>();
+    const prepare = env.DB.prepare;
+    env.DB.prepare = (sql: string) => {
+      if (!/INSERT INTO rate_limits/.test(sql)) return prepare(sql);
+      let key = "";
+      const st: any = { bind: (...a: any[]) => { key = a[0]; return st; },
+        first: async () => { counts.set(key, (counts.get(key) || 0) + 1); return { count: counts.get(key) }; },
+        run: async () => ({ success: true }) };
+      return st;
+    };
+    let last = 0;
+    for (let i = 0; i < 21; i++) {
+      last = (await call(onRequestPost, env, req({ cookie: "s", body: { action: "join", code: "ZZZZZZZZZZ" } }))).status;
+    }
+    expect(last).toBe(429);
+    expect([...counts.keys()].some((k) => k.includes(LEARNER.id))).toBe(true);
   });
   it("unknown action -> 400", async () => {
     const res = await call(onRequestPost, mockEnv({ user: LEARNER }), req({ cookie: "s", body: { action: "wat" } }));

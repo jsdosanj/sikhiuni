@@ -215,6 +215,22 @@ describe("MFA enroll -> confirm -> verify -> disable", () => {
     expect(okDisable.status).toBe(200);
     expect(env.DB.userMfa.get("u1")).toBeUndefined();
   });
+
+  it("disable: 5 wrong codes on one session end it, so the code cannot be guessed (audit S2)", async () => {
+    const { secret } = await (await enrollPost({ request: asReq("u1"), env })).json();
+    await confirmPost({ request: asReq("u1", { code: await totp(secret, Date.now()) }), env });
+
+    let lastStatus = 0;
+    for (let i = 0; i < 5; i++) {
+      const res = await disablePost({ request: asReq("u1", { code: "000000" }), env });
+      lastStatus = res.status;
+    }
+    expect(lastStatus).toBe(401);
+    expect(env.DB.sessions.has("sid-u1")).toBe(false);
+    const after = await disablePost({ request: asReq("u1", { code: await totp(secret, Date.now()) }), env });
+    expect(after.status).toBe(401);
+    expect(env.DB.userMfa.get("u1")).toBeDefined();
+  });
 });
 
 describe("requireMfa enrollment-state matrix", () => {

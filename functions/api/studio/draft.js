@@ -1,5 +1,6 @@
 import { json, requireMfa, logEvent } from "../_lib.js";
 import { ensure, isDraftOwner, EDITABLE_STATUSES } from "./_shared.js";
+import { plainOutcomes, plainTerms } from "../_plain-text.js";
 
 async function loadFull(env, id) {
   const draft = await env.DB.prepare("SELECT * FROM course_drafts WHERE id=?").bind(id).first();
@@ -73,8 +74,9 @@ export async function onRequestPost({ request, env }) {
   let meta = {};
   try { meta = JSON.parse(draft.meta); } catch (e) {}
   if (b.summary != null) meta.summary = String(b.summary).trim().slice(0, 1000);
-  if (b.outcomes != null) meta.outcomes = Array.isArray(b.outcomes) ? b.outcomes.slice(0, 20).map((s) => String(s).slice(0, 300)) : meta.outcomes;
-  if (b.terms != null) meta.terms = Array.isArray(b.terms) ? b.terms.slice(0, 40) : meta.terms;
+  // Outcomes and terms are shown on the public course page: stored as plain text (audit S3).
+  if (b.outcomes != null) meta.outcomes = Array.isArray(b.outcomes) ? plainOutcomes(b.outcomes) : meta.outcomes;
+  if (b.terms != null) meta.terms = Array.isArray(b.terms) ? plainTerms(b.terms) : meta.terms;
   if (b.references != null) meta.references = Array.isArray(b.references) ? b.references.slice(0, 40).map((s) => String(s).slice(0, 500)) : meta.references;
   if (b.aiAssisted != null) meta.aiAssisted = !!b.aiAssisted;
 

@@ -91,6 +91,18 @@ export async function onRequestPost({ request, env }) {
   await wipe("DELETE FROM user_flags WHERE user_id=?");
   await wipe("DELETE FROM teacher_profiles WHERE user_id=?");
   await wipe("DELETE FROM professor_claims WHERE user_id=?");
+  // Audit S6 (2026-12-02): the activity timer's per-day totals and the age record
+  // were left behind. Rows keyed by email (a sign-up or sign-in still in progress,
+  // and the retired magic-link table) are cleared by email.
+  await wipe("DELETE FROM daily_activity WHERE user_id=?");
+  await wipe("DELETE FROM age_confirmations WHERE user_id=?");
+  const wipeEmail = async (sql) => { try { await env.DB.prepare(sql).bind(user.id, String(user.email || "").toLowerCase()).run(); } catch (e) {} };
+  await wipeEmail("DELETE FROM pending_age_checks WHERE user_id=?1 OR email=?2");
+  await wipeEmail("DELETE FROM pending_registrations WHERE email=?2");
+  await wipeEmail("DELETE FROM magic_tokens WHERE email=?2");
+  // A teacher's announcements stay with the course, as assignments do (above), but
+  // the name printed on them is this person's and goes with the account.
+  await wipe("UPDATE announcements SET author_name=NULL WHERE author_id=?");
   await wipe("DELETE FROM users WHERE id=?");
 
   return new Response(JSON.stringify({ ok: true }), {

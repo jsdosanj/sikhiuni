@@ -549,3 +549,15 @@ CREATE INDEX IF NOT EXISTS idx_course_imports_course ON course_imports(course_id
 -- C17 H5P activities (migrations/0031_embeds.sql): links to the publisher's embed player, never rehosted.
 CREATE TABLE IF NOT EXISTS course_embeds (id TEXT PRIMARY KEY, course_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, src TEXT NOT NULL, attribution TEXT, status TEXT NOT NULL DEFAULT 'draft', created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_course_embeds_course ON course_embeds(course_id);
+
+-- Daily active time per learner (migrations/0011_daily_activity.sql). Listed here so a
+-- fresh seed matches production, and so account export, delete and merge are checked
+-- against it (test/data-lifecycle.test.ts).
+CREATE TABLE IF NOT EXISTS daily_activity (user_id TEXT NOT NULL, day TEXT NOT NULL, active_seconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day));
+CREATE INDEX IF NOT EXISTS idx_daily_activity_user_day ON daily_activity(user_id, day);
+
+-- Age step (migrations/0032_age_confirmations.sql). Only that the person confirmed the
+-- minimum age, which age, and when; never a date of birth.
+CREATE TABLE IF NOT EXISTS age_confirmations (user_id TEXT PRIMARY KEY, floor INTEGER NOT NULL, confirmed_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS pending_age_checks (ticket TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT, marketing INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL, user_id TEXT, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_pending_age_checks_email ON pending_age_checks(email);

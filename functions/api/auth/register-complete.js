@@ -1,7 +1,8 @@
-import { newId, sessionCookie, readCookie, isAdminEmail, logEvent, json } from "../_lib.js";
+import { newId, sessionCookie, readCookie, isAdminEmail, logEvent, json, safeEqual } from "../_lib.js";
 import { hashPassword } from "../../_password.js";
 import { insertUserWithOptin } from "./_onboarding.js";
 import { RSID_COOKIE } from "./register-start.js";
+import { recordAgeConfirmation } from "./_age.js";
 
 // POST /api/auth/register-complete { code, password }
 //
@@ -30,19 +31,25 @@ export async function onRequestPost(context) {
   if (password.length < 12) return json({ error: "Password must be at least 12 characters.", code: "weak_password" }, 400);
 
   const now = Date.now();
+  // ONE statement counts the attempt and hands back the code, only while the
+  // record is live and under the cap; the comparison comes after. See
+  // verify-reset-code.js for why this is not a read followed by a write.
   const pending = await env.DB.prepare(
-    "SELECT rsid, email, username, code, attempts, marketing FROM pending_registrations WHERE rsid = ? AND expires_at > ?"
-  ).bind(rsid, now).first();
-  if (!pending) return json({ error: "That code isn’t right (or it expired). Please start again.", code: "invalid_or_expired" }, 400);
-
-  if (pending.attempts >= MAX_ATTEMPTS) {
-    await env.DB.prepare("DELETE FROM pending_registrations WHERE rsid = ?").bind(rsid).run();
-    return json({ error: "Too many wrong codes. Please start again.", code: "too_many_attempts" }, 429);
+    "UPDATE pending_registrations SET attempts = attempts + 1 WHERE rsid = ? AND expires_at > ? AND attempts < ? RETURNING rsid, email, username, code, attempts, marketing, created_at"
+  ).bind(rsid, now, MAX_ATTEMPTS).first();
+  if (!pending) {
+    const spent = await env.DB.prepare(
+      "SELECT attempts FROM pending_registrations WHERE rsid = ? AND expires_at > ?"
+    ).bind(rsid, now).first();
+    if (spent && spent.attempts >= MAX_ATTEMPTS) {
+      await env.DB.prepare("DELETE FROM pending_registrations WHERE rsid = ?").bind(rsid).run();
+      return json({ error: "Too many wrong codes. Please start again.", code: "too_many_attempts" }, 429);
+    }
+    return json({ error: "That code isn’t right (or it expired). Please start again.", code: "invalid_or_expired" }, 400);
   }
 
-  if (code !== pending.code) {
-    await env.DB.prepare("UPDATE pending_registrations SET attempts = attempts + 1 WHERE rsid = ?").bind(rsid).run();
-    await logEvent(env, null, "register_code_failed", pending.email, "attempt=" + (pending.attempts + 1), { outcome: "fail", targetType: "registration" });
+  if (!safeEqual(code, pending.code)) {
+    await logEvent(env, null, "register_code_failed", pending.email, "attempt=" + pending.attempts, { outcome: "fail", targetType: "registration" });
     return json({ error: "That code isn’t right. Check your email and try again.", code: "invalid_or_expired" }, 400);
   }
 
@@ -61,12 +68,17 @@ export async function onRequestPost(context) {
   const role = isAdminEmail(env, pending.email) ? "admin" : "learner";
   const passwordHash = await hashPassword(password);
 
+  // register-start only writes a pending row after the age step passes, so the
+  // row's created_at is when this person confirmed their age. Recorded before the
+  // account, so an account never exists without its age record.
+  await recordAgeConfirmation(env, id, Number(pending.created_at) || now);
   try {
     await insertUserWithOptin(env, {
       id, email: pending.email, name: null, role, createdAt: now,
       emailVerified: true, marketing: pending.marketing === 1, passwordHash, username: pending.username,
     });
   } catch (e) {
+    await env.DB.prepare("DELETE FROM age_confirmations WHERE user_id = ?").bind(id).run().catch(() => {});
     // A UNIQUE violation on username means someone completed with the same
     // name between the read above and this INSERT. Retryable, not a 500 — and
     // the pending record is deliberately left alive so the user can pick

@@ -51,6 +51,8 @@ const OWNED = [
   ["lms_quiz_attempts", "user_id"], ["peer_reviews", "reviewer_id"],
   ["group_members", "user_id"], ["group_posts", "user_id"], ["attendance", "user_id"],
   ["badge_awards", "user_id"], ["observer_links", "learner_id"], ["observer_links", "observer_id"], ["observer_invites", "learner_id"],
+  // Age step (2026-12-02). A collision keeps the target's record (rule 2).
+  ["age_confirmations", "user_id"],
 ];
 
 // (table, column) pairs where the column records WHO ACTED on a row rather than
@@ -73,7 +75,7 @@ const ACTOR = [
 const DROP_BY_USER = ["sessions", "user_mfa", "mfa_backup_codes", "password_reset_codes", "mfa_trusted_devices", "calendar_feeds"];
 
 // Same, but keyed by email rather than id.
-const DROP_BY_EMAIL = ["magic_tokens", "pending_registrations"];
+const DROP_BY_EMAIL = ["magic_tokens", "pending_registrations", "pending_age_checks"];
 
 const changes = (r) => (r && r.meta && r.meta.changes) || 0;
 
@@ -112,7 +114,7 @@ export async function mergeAccount(env, source, target) {
     dropped += changes(await runIfTable(env.DB.prepare(`DELETE FROM ${table} WHERE user_id=?`).bind(source.id)));
   }
   for (const table of DROP_BY_EMAIL) {
-    dropped += changes(await env.DB.prepare(`DELETE FROM ${table} WHERE email=?`).bind(source.email).run());
+    dropped += changes(await runIfTable(env.DB.prepare(`DELETE FROM ${table} WHERE email=?`).bind(source.email)));
   }
 
   await env.DB.prepare("DELETE FROM users WHERE id=?").bind(source.id).run();

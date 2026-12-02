@@ -22,6 +22,7 @@ function statefulEnv(seed: { users?: Row[] } = {}) {
     users: seed.users ? [...seed.users] : [],
     pending_registrations: [],
     sessions: [],
+    age_confirmations: [],
     events: [],
   };
 
@@ -34,6 +35,13 @@ function statefulEnv(seed: { users?: Row[] } = {}) {
           const a = stmt._args;
           if (sql.includes("FROM users WHERE email")) return tables.users.find((u) => u.email === a[0]) ?? null;
           if (sql.includes("FROM users WHERE username")) return tables.users.find((u) => u.username === a[0]) ?? null;
+          // The attempt counter is ONE conditional statement (audit S1).
+          if (sql.startsWith("UPDATE pending_registrations SET attempts = attempts + 1 WHERE rsid = ? AND expires_at > ? AND attempts < ?") && sql.includes("RETURNING")) {
+            const p = tables.pending_registrations.find((r) => r.rsid === a[0] && r.expires_at > a[1] && r.attempts < a[2]);
+            if (!p) return null;
+            p.attempts += 1;
+            return { ...p };
+          }
           if (sql.includes("FROM pending_registrations WHERE rsid")) {
             return tables.pending_registrations.find((p) => p.rsid === a[0] && p.expires_at > a[1]) ?? null;
           }
@@ -72,13 +80,18 @@ function statefulEnv(seed: { users?: Row[] } = {}) {
             tables.pending_registrations = tables.pending_registrations.filter((p) => p.rsid !== a[0]);
             return { success: true };
           }
-          if (sql.startsWith("UPDATE pending_registrations SET attempts")) {
-            const p = tables.pending_registrations.find((r) => r.rsid === a[0]);
-            if (p) p.attempts += 1;
-            return { success: true };
-          }
           if (sql.startsWith("INSERT INTO sessions")) {
             tables.sessions.push({ id: a[0], user_id: a[1], expires_at: a[2], mfa_ok: a[3] ?? 1 });
+            return { success: true };
+          }
+          if (sql.startsWith("CREATE TABLE IF NOT EXISTS age_confirmations") || sql.startsWith("CREATE TABLE IF NOT EXISTS pending_age_checks")) return { success: true };
+          if (sql.startsWith("INSERT OR REPLACE INTO age_confirmations")) {
+            tables.age_confirmations = tables.age_confirmations.filter((r) => r.user_id !== a[0]);
+            tables.age_confirmations.push({ user_id: a[0], floor: a[1], confirmed_at: a[2] });
+            return { success: true };
+          }
+          if (sql.startsWith("DELETE FROM age_confirmations WHERE user_id")) {
+            tables.age_confirmations = tables.age_confirmations.filter((r) => r.user_id !== a[0]);
             return { success: true };
           }
           // logEvent creates/inserts into events, best-effort by design.
@@ -136,7 +149,7 @@ describe("register-start: neutral age screen", () => {
     expect(ageInYears(1990, 13, now)).toBeNull();
   });
 
-  it("requires a birth date, refuses under-14s without storing anything, and blocks an immediate retry", async () => {
+  it("requires a birth date, refuses under-16s without storing anything, and blocks an immediate retry", async () => {
     const { env, tables } = statefulEnv();
     const y = new Date().getUTCFullYear();
     const none = await registerStart({ request: startReq({ username: "kid", email: "k@example.com", birthYear: null, birthMonth: null }), env } as any);
@@ -151,14 +164,23 @@ describe("register-start: neutral age screen", () => {
     expect(retry.status).toBe(403);
   });
 
-  it("the minimum age is 14: a 13-year-old is refused, a 14-year-old gets through", async () => {
+  it("the minimum age is 16: a 15-year-old is refused, a 16-year-old gets through", async () => {
     const { MIN_AGE } = await import("../functions/api/auth/register-start.js");
-    expect(MIN_AGE).toBe(14);
+    expect(MIN_AGE).toBe(16);
     const y = new Date().getUTCFullYear();
-    const thirteen = await registerStart({ request: startReq({ username: "teen13", email: "t13@example.com", birthYear: y - 14, birthMonth: 12 }), env: statefulEnv().env } as any);
-    expect(thirteen.status).toBe(403); // turns 14 later this year (December counts as not yet passed)
-    const fourteen = await registerStart({ request: startReq({ username: "teen14", email: "t14@example.com", birthYear: y - 15, birthMonth: 12 }), env: statefulEnv().env } as any);
-    expect(fourteen.status).toBe(200);
+    const fifteen = await registerStart({ request: startReq({ username: "teen15", email: "t15@example.com", birthYear: y - 16, birthMonth: 12 }), env: statefulEnv().env } as any);
+    expect(fifteen.status).toBe(403); // turns 16 later this year (December counts as not yet passed)
+    const fourteen = await registerStart({ request: startReq({ username: "teen14", email: "t14@example.com", birthYear: y - 15, birthMonth: 1 }), env: statefulEnv().env } as any);
+    expect(fourteen.status).toBe(403); // the old 14 floor no longer lets anyone through
+    const sixteen = await registerStart({ request: startReq({ username: "teen16", email: "t16@example.com", birthYear: y - 17, birthMonth: 12 }), env: statefulEnv().env } as any);
+    expect(sixteen.status).toBe(200);
+  });
+
+  it("the refusal does not say what the minimum age is", async () => {
+    const y = new Date().getUTCFullYear();
+    const res = await registerStart({ request: startReq({ username: "kid", email: "k@example.com", birthYear: y - 12, birthMonth: 1 }), env: statefulEnv().env } as any);
+    const { error } = await res.json();
+    expect(error).not.toMatch(/\d/);
   });
 });
 
@@ -295,6 +317,8 @@ describe("POST /api/auth/register-complete", () => {
     expect(tables.sessions).toHaveLength(1);
     expect(tables.sessions[0].mfa_ok).toBe(1); // a brand-new account has no MFA
     expect(tables.pending_registrations).toHaveLength(0); // ticket consumed
+    // The age record: who, which minimum age, when. Never the date of birth.
+    expect(tables.age_confirmations).toEqual([{ user_id: tables.users[0].id, floor: 16, confirmed_at: expect.any(Number) }]);
 
     const cookies = res.headers.getSetCookie?.() ?? [res.headers.get("Set-Cookie")!];
     expect(cookies.some((c: string) => /^su_session=/.test(c) && c.includes("HttpOnly"))).toBe(true);
@@ -345,6 +369,16 @@ describe("POST /api/auth/register-complete", () => {
     // Even the RIGHT code is useless now.
     const after = await registerComplete({ request: completeReq({ code, password: PW }, rsid), env } as any);
     expect(after.status).toBe(400);
+    expect(tables.users).toHaveLength(0);
+  });
+
+  it("parallel guesses cannot outrun the cap: only 8 are ever compared", async () => {
+    const { env, tables, rsid, code } = await startedFlow();
+    const wrong = code === "000000" ? "111111" : "000000";
+    const guesses = [...Array(29).fill(wrong), code];
+    const results = await Promise.all(guesses.map((g) =>
+      registerComplete({ request: completeReq({ code: g, password: PW }, rsid), env } as any)));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(0);
     expect(tables.users).toHaveLength(0);
   });
 

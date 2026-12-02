@@ -84,6 +84,39 @@ export async function sendEmail(env, to, subject, text, userId = null) {
   } catch { return false; }
 }
 
+/**
+ * The one way to send a MARKETING email (news, new features or products), as opposed to
+ * the account and course notifications above. Owner decision, 2 December 2026: nothing
+ * marketing goes out without the sender's postal address, so this refuses, and sends
+ * nothing, while MAIL_POSTAL_ADDRESS is empty. It also refuses anyone who has not opted
+ * in (users.marketing_optin = 1). Returns { sent: true } or { sent: false, reason }.
+ *
+ * Before the first real send, the owner still has to decide the consent scope and add an
+ * unsubscribe that works without signing in (audit section 9, item 10). Today the footer
+ * points at the opt-in box on the signed-in dashboard.
+ */
+export async function sendMarketingEmail(env, userId, subject, text) {
+  const address = String(env.MAIL_POSTAL_ADDRESS || "").trim();
+  if (!address) {
+    console.warn("marketing_email_refused", "MAIL_POSTAL_ADDRESS is not set");
+    return { sent: false, reason: "no_postal_address" };
+  }
+  const u = userId ? await env.DB.prepare("SELECT email, marketing_optin FROM users WHERE id=?").bind(userId).first() : null;
+  if (!u || u.marketing_optin !== 1 || !u.email) return { sent: false, reason: "not_opted_in" };
+  if (!env.RESEND_API_KEY || typeof fetch !== "function") return { sent: false, reason: "mail_not_configured" };
+  const footer = `\n\nYou are getting this because you asked for news from Sikhi University. To stop, untick "Email me about new courses and features" on your dashboard: https://sikhiuni.com/dashboard.html\n` +
+    `Sikhi University is run by Jasvant Dosanjh · ${address}`;
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ from: env.MAIL_FROM || "Sikhi University <login@sikhiuni.com>", to: [u.email], subject: String(subject).slice(0, 160), text: String(text) + footer }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.ok ? { sent: true } : { sent: false, reason: "send_failed" };
+  } catch { return { sent: false, reason: "send_failed" }; }
+}
+
 const SITE = "https://sikhiuni.com";
 const FOOTER = `\n\nChoose which emails you get: ${SITE}/notifications#settings`;
 const emailText = (n) => `${n.title}${n.body ? "\n\n" + n.body : ""}${n.url ? `\n\nOpen: ${SITE}${n.url}` : ""}${FOOTER}`;

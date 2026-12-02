@@ -36,7 +36,9 @@ export async function onRequestPost({ request, env }) {
 
   const passwordHash = await hashPassword(password);
   await env.DB.prepare("UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?").bind(passwordHash, u.id).run();
-  // A password change revokes every remembered MFA device for this account.
+  // A password change ends every other session (someone who knew the old password
+  // may be signed in) and revokes every remembered MFA device for this account.
+  await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id).run();
   await revokeTrustedDevices(env, u.id);
   await logEvent(env, u, "password_changed", u.id, "via reset code", { subject: u.id, targetType: "account" });
 

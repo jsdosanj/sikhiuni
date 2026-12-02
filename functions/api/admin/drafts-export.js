@@ -1,4 +1,5 @@
-import { json, requireMfa, logEvent } from "../_lib.js";
+import { json, requireMfa, logEvent, safeEqual } from "../_lib.js";
+import { plainOutcomes, plainTerms } from "../_plain-text.js";
 
 // GET /api/admin/drafts-export?status=approved[&limit=&offset=]
 // Auth: an admin session, OR `Authorization: Bearer ${EXPORT_TOKEN}` (the
@@ -8,7 +9,7 @@ import { json, requireMfa, logEvent } from "../_lib.js";
 // strips the leading-underscore fields before merging into courses.json.
 export async function onRequestGet({ request, env }) {
   const authHeader = request.headers.get("authorization") || "";
-  const bearerOk = !!env.EXPORT_TOKEN && authHeader === `Bearer ${env.EXPORT_TOKEN}`;
+  const bearerOk = !!env.EXPORT_TOKEN && safeEqual(authHeader, `Bearer ${env.EXPORT_TOKEN}`);
   let actor = null;
   if (!bearerOk) {
     const { user, error } = await requireMfa(env, request, ["admin"]);
@@ -38,13 +39,18 @@ export async function onRequestGet({ request, env }) {
     try { meta = JSON.parse(draft.meta); } catch (e) {}
     const gated = draft.visibility === "gated";
 
+    // Drafts saved before outcomes and terms were stripped on write are cleaned here,
+    // on the way into the public catalogue (audit S3).
+    const outcomes = plainOutcomes(meta.outcomes);
+    const terms = plainTerms(meta.terms);
+
     courses.push({
       id: draft.course_id, title: draft.title, topic: draft.topic, level: draft.level,
       professor, status: "published", aiCreated: !!meta.aiAssisted,
       summary: meta.summary || "",
       ...(gated ? { gated: true } : {}),
-      ...(meta.outcomes && meta.outcomes.length ? { outcomes: meta.outcomes } : {}),
-      ...(meta.terms && meta.terms.length ? { terms: meta.terms } : {}),
+      ...(outcomes.length ? { outcomes } : {}),
+      ...(terms.length ? { terms } : {}),
       ...(meta.references && meta.references.length ? { references: meta.references } : {}),
       // Gated (institutional) courses never ship lesson/quiz content into the public,
       // git-tracked catalogue — draft_lessons/draft_quiz remain the permanent source of

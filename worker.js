@@ -1,5 +1,5 @@
 import { courseOutline } from './functions/api/_course-store.js';
-import { checkRateLimit } from './functions/api/_rate-limit.js';
+import { checkRateLimit, rateLimitClient } from './functions/api/_rate-limit.js';
 import { logEvent } from './functions/api/_lib.js';
 import { pruneAudit, verifyChain } from './functions/api/_audit.js';
 import { queueDueSoon, sendDigests, pruneNotifications } from './functions/api/_notify.js';
@@ -21,6 +21,7 @@ import { onRequestGet as authSsoGet } from "./functions/api/auth/sso.js";
 import { onRequestPost as authSignupPost } from "./functions/api/auth/signup.js";
 import { onRequestPost as authRegisterStartPost } from "./functions/api/auth/register-start.js";
 import { onRequestPost as authRegisterCompletePost } from "./functions/api/auth/register-complete.js";
+import { onRequestPost as authAgeConfirmPost } from "./functions/api/auth/age-confirm.js";
 import { onRequestPost as authLoginPost } from "./functions/api/auth/login.js";
 import { onRequestPost as authForgotPasswordPost } from "./functions/api/auth/forgot-password.js";
 import { onRequestPost as authVerifyResetCodePost } from "./functions/api/auth/verify-reset-code.js";
@@ -128,6 +129,7 @@ const routes = {
   "/api/auth/signup": { POST: authSignupPost },  // 410 since 2026-09-06 — kept so a stale client gets an explicit answer
   "/api/auth/register-start": { POST: authRegisterStartPost },
   "/api/auth/register-complete": { POST: authRegisterCompletePost },
+  "/api/auth/age-confirm": { POST: authAgeConfirmPost },
   "/api/auth/login": { POST: authLoginPost },
   "/api/auth/forgot-password": { POST: authForgotPasswordPost },
   "/api/auth/verify-reset-code": { POST: authVerifyResetCodePost },
@@ -236,6 +238,7 @@ const RATE_LIMITS = {
   // the same treatment as the MFA code check below.
   "/api/auth/register-start": { limit: 20, window: 60 },
   "/api/auth/register-complete": { limit: 10, window: 60 },
+  "/api/auth/age-confirm": { limit: 10, window: 60 },  // finishes a sign-in held for the age step
   "/api/translate": { limit: 60, window: 60 },     // paid Workers AI — cap per-IP cost
   "/api/feedback": { limit: 15, window: 60 },
   "/api/contact": { limit: 5, window: 600 },  // public form that sends mail: 5 per IP per 10 min
@@ -263,6 +266,7 @@ const RATE_LIMITS = {
   "/api/ratings": { limit: 15, window: 60 },
   "/api/push/subscribe": { limit: 10, window: 60 },
   "/api/push/unsubscribe": { limit: 10, window: 60 },
+  "/api/cohorts": { limit: 10, window: 60 },  // invite-code joins (audit S5); also a per-learner hourly cap in cohorts.js
   "/api/auth/mfa/verify": { limit: 10, window: 60 },  // 6-digit code brute-force guard
   "/api/auth/mfa/backup-codes": { limit: 5, window: 60 },
   "/api/auth/mfa/disable": { limit: 5, window: 60 },
@@ -505,7 +509,8 @@ export default {
       reqEnv.AUDIT_REQUEST = request;
       const rl = (request.method === "POST" || request.method === "PUT") ? RATE_LIMITS[pathname] : null;
       if (rl) {
-        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+        // IPv6 per /64, IPv4 per address (functions/api/_rate-limit.js).
+        const ip = rateLimitClient(request.headers.get("CF-Connecting-IP") || "unknown");
         const ok = await checkRateLimit(env, `${pathname}:${ip}`, rl.limit, rl.window);
         if (!ok) {
           console.warn("rate_limit_exceeded", pathname, ip);
@@ -659,7 +664,7 @@ export default {
       // H5P activities (C17, functions/api/embeds.js) are framed only on the course tools page.
       `frame-src https://www.youtube-nocookie.com https://www.youtube.com${/^\/course-tools(\/|\.html)?$/.test(pathname) ? " https://*.h5p.com https://h5p.org" : ""}; ` +
       "worker-src 'self' blob:; " +
-      "form-action 'self' https://formsubmit.co; base-uri 'self'; frame-ancestors 'none'");
+      "form-action 'self'; base-uri 'self'; frame-ancestors 'none'");
     return new Response(assetResp.body, { status: assetResp.status, statusText: assetResp.statusText, headers: h });
   },
 };

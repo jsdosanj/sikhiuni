@@ -60,7 +60,7 @@
   ],
   "bench": [
     { "title": "Google Skills", "provider": "Google", "href": "https://www.skills.google/", "note": "The third vendor catalogue. Free labs on live Google Cloud infrastructure and free skill badges; the career certificates are a paid subscription." },
-    { "title": "Cert Prep", "provider": "Dosanjh Labs", "href": "https://cert-prep.dosanjhlabs.com/", "note": "Our sibling site — PMP, CISM and CompTIA Security+ preparation, free. Where to go once you want a vendor-neutral credential alongside these." },
+    { "title": "Cert Prep", "provider": "Sikhi University team", "href": "https://cert-prep.dosanjhlabs.com/", "note": "Our sibling site — PMP, CISM and CompTIA Security+ preparation, free. Where to go once you want a vendor-neutral credential alongside these." },
     { "title": "SANS security policy templates", "provider": "SANS Institute", "href": "https://www.sans.org/security-resources/download", "note": "Acceptable-use and device policy templates worth adapting once you actually run an estate. Copyright SANS, non-commercial use." }
   ]
 }

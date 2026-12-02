@@ -1,4 +1,4 @@
-import { json, requireMfa, newId, logEvent } from "../_lib.js";
+import { json, requireMfa, newId, logEvent, isCourseTeacher } from "../_lib.js";
 import { ensure } from "./_shared.js";
 
 // GET /api/studio/drafts -> the signed-in teacher/admin's own drafts (all statuses).
@@ -31,13 +31,21 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "courseId, title, topic, and level required" }, 400);
   }
 
+  // A draft with a baseCourseId replaces that course when imported, and makes its
+  // author the course's teacher (with its gradebook). Only someone who already teaches
+  // the course, or an admin, may start one (audit S7, 2026-12-02).
+  const baseCourseId = b.baseCourseId ? String(b.baseCourseId).slice(0, 120) : null;
+  if (baseCourseId && user.role !== "admin" && !(await isCourseTeacher(env, user.id, baseCourseId))) {
+    return json({ error: "You can only revise a course you teach." }, 403);
+  }
+
   const id = newId();
   const now = Date.now();
   const meta = JSON.stringify({ summary, outcomes: [], terms: [], references: [], aiAssisted: !!b.aiAssisted });
   await env.DB.prepare(
     "INSERT INTO course_drafts (id, author_id, base_course_id, course_id, title, topic, level, meta, status, created_at, updated_at) " +
     "VALUES (?,?,?,?,?,?,?,?, 'draft', ?, ?)"
-  ).bind(id, user.id, b.baseCourseId || null, courseId, title, topic, level, meta, now, now).run();
+  ).bind(id, user.id, baseCourseId, courseId, title, topic, level, meta, now, now).run();
   await logEvent(env, user, "draft_created", id, courseId);
   return json({ ok: true, id });
 }

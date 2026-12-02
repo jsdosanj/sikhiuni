@@ -213,6 +213,22 @@ describe("draft creation + editing", () => {
     expect(list.drafts[0].course_id).toBe("c1");
   });
 
+  it("a draft can only revise an existing course its author teaches (audit S7); an admin can revise any", async () => {
+    const teaches = new Set(["t1|taught"]);
+    const prepare = env.DB.prepare;
+    env.DB.prepare = (sql: string) => {
+      if (!sql.includes("FROM course_teachers WHERE user_id=? AND course_id=?")) return prepare(sql);
+      let a: any[] = [];
+      const st: any = { bind: (...v: any[]) => { a = v; return st; }, first: async () => (teaches.has(a[0] + "|" + a[1]) ? { 1: 1 } : null) };
+      return st;
+    };
+    const make = (who: string, baseCourseId: string) => draftsPost({ request: asReq(who, { courseId: "c-" + baseCourseId, title: "T", topic: "modern-skills", level: 100, summary: "x".repeat(45), baseCourseId }), env });
+    expect((await make("t1", "someone-elses")).status).toBe(403);
+    expect((await make("t1", "taught")).status).toBe(200);
+    seedUser(env, { id: "a1", role: "admin" });
+    expect((await make("a1", "someone-elses")).status).toBe(200);
+  });
+
   it("a learner cannot create a draft", async () => {
     seedUser(env, { id: "l1", role: "learner" });
     const res = await draftsPost({ request: asReq("l1", { courseId: "c1", title: "T", topic: "modern-skills", level: 100, summary: "x" }), env });

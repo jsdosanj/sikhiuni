@@ -57,3 +57,29 @@ describe('signup submit network recovery', () => {
     if (step === 'code') expect(f.node('reg-code').value).toBe('123456');
   });
 });
+
+describe('age step (first sign-in from a sister site)', () => {
+  it('a held sign-in shows the age step, and a confirmed answer finishes the sign-in', async () => {
+    const f = fixture();
+    f.node('mode-toggle-2').fire('click'); // back to sign in
+    f.node('identifier').value = 'reader'; f.node('password').value = 'Family-test-long-password';
+    f.respond(false, { code: 'age_required', error: 'To finish signing in, please tell us the month and year you were born.' });
+    await f.submit();
+    expect(f.node('age-form').classList.contains('hidden')).toBe(false);
+    expect(f.node('password-form').classList.contains('hidden')).toBe(true);
+    expect(f.node('signup-legal').classList.contains('hidden')).toBe(false);
+    f.node('age-birth-month').value = '6'; f.node('age-birth-year').value = '1990';
+    f.respond(true, { ok: true, mfaRequired: false });
+    await f.node('age-form').fire('submit');
+    const [url, init] = f.fetch.mock.calls.at(-1)!;
+    expect(url).toBe('/api/auth/age-confirm');
+    expect(JSON.parse(init.body)).toEqual({ birthMonth: 6, birthYear: 1990 });
+    expect(f.location.href).toBe('/dashboard.html');
+  });
+  it('the sign-up step shows the Terms and Privacy links beside its button', () => {
+    const f = fixture(); // fixture() starts in sign-up mode
+    expect(f.node('signup-legal').classList.contains('hidden')).toBe(false);
+    expect(source).toContain('href="/legal#terms"');
+    expect(source).toContain('href="/legal#privacy"');
+  });
+});

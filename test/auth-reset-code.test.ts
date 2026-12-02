@@ -24,6 +24,7 @@ function statefulEnv(seed: { users?: Row[] } = {}) {
     password_reset_codes: [],
     sessions: [],
   };
+  const limits = new Map<string, number>();
 
   const DB = {
     prepare(sql: string) {
@@ -34,6 +35,14 @@ function statefulEnv(seed: { users?: Row[] } = {}) {
           const a = stmt._args;
           if (sql.includes("FROM users WHERE email")) return tables.users.find((u) => u.email === a[0]) ?? null;
           if (sql.includes("FROM users WHERE id")) return tables.users.find((u) => u.id === a[0]) ?? null;
+          // The attempt counter is ONE conditional statement (audit S1): it counts
+          // and returns the row only while the ticket is live and under the cap.
+          if (sql.startsWith("UPDATE password_reset_codes SET attempts = attempts + 1 WHERE psid = ? AND expires_at > ? AND attempts < ?") && sql.includes("RETURNING")) {
+            const r = tables.password_reset_codes.find((x) => x.psid === a[0] && x.expires_at > a[1] && x.attempts < a[2]);
+            if (!r) return null;
+            r.attempts += 1;
+            return { ...r };
+          }
           if (sql.includes("FROM password_reset_codes WHERE psid") && sql.includes("verified = 1")) {
             return tables.password_reset_codes.find((r) => r.psid === a[0] && r.verified === 1 && r.expires_at > a[1]) ?? null;
           }
@@ -41,6 +50,7 @@ function statefulEnv(seed: { users?: Row[] } = {}) {
             return tables.password_reset_codes.find((r) => r.psid === a[0] && r.expires_at > a[1]) ?? null;
           }
           if (sql.includes("FROM user_mfa")) return null;
+          if (sql.includes("INSERT INTO rate_limits")) { limits.set(a[0], (limits.get(a[0]) || 0) + 1); return { count: limits.get(a[0]) }; }
           return null;
         },
         async run() {
@@ -53,9 +63,6 @@ function statefulEnv(seed: { users?: Row[] } = {}) {
             tables.password_reset_codes.push({
               psid: a[0], user_id: a[1], code: a[2], attempts: 0, verified: 0, expires_at: a[3], created_at: a[4],
             });
-          } else if (sql.startsWith("UPDATE password_reset_codes SET attempts")) {
-            const r = tables.password_reset_codes.find((x) => x.psid === a[0]);
-            if (r) r.attempts += 1;
           } else if (sql.startsWith("UPDATE password_reset_codes SET verified = 1")) {
             const r = tables.password_reset_codes.find((x) => x.psid === a[1]);
             if (r) { r.verified = 1; r.expires_at = a[0]; }
@@ -64,6 +71,8 @@ function statefulEnv(seed: { users?: Row[] } = {}) {
             if (u) u.password_hash = a[0];
           } else if (sql.startsWith("INSERT INTO sessions")) {
             tables.sessions.push({ id: a[0], user_id: a[1], expires_at: a[2], mfa_ok: a[3] });
+          } else if (sql.startsWith("DELETE FROM sessions WHERE user_id = ?")) {
+            tables.sessions = tables.sessions.filter((x) => x.user_id !== a[0]);
           }
           return { success: true };
         },
@@ -148,6 +157,17 @@ describe("POST /api/auth/forgot-password — now a code", () => {
   });
 });
 
+describe("forgot-password: a per-address cap (audit S1)", () => {
+  it("the 6th request for one address within the hour is refused and sends nothing, whether or not it has an account", async () => {
+    for (const email of ["real@example.com", "ghost@example.com"]) {
+      const { env } = statefulEnv({ users: [{ id: "u1", email: "real@example.com" }] });
+      const statuses: number[] = [];
+      for (let i = 0; i < 6; i++) statuses.push((await forgotPost({ request: post("/api/auth/forgot-password", { email }), env } as any)).status);
+      expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+    }
+  });
+});
+
 describe("the full code journey", () => {
   async function started(user: Row) {
     const { env, tables } = statefulEnv({ users: [user] });
@@ -171,6 +191,19 @@ describe("the full code journey", () => {
     const cookies = done.headers.getSetCookie?.() ?? [done.headers.get("Set-Cookie")!];
     expect(cookies.some((c: string) => /^su_session=/.test(c))).toBe(true);
     expect(cookies.some((c: string) => /^sikhiuni_pwreset_psid=;/.test(c) && c.includes("Max-Age=0"))).toBe(true);
+  });
+
+  it("a reset signs the account out everywhere else: only the new session is left", async () => {
+    const { env, tables, psid, code } = await started({ id: "u1", email: "h@example.com", role: "learner", password_hash: "old-hash" });
+    tables.sessions.push({ id: "stolen", user_id: "u1", expires_at: Date.now() + 1e9, mfa_ok: 1 });
+    tables.sessions.push({ id: "someone-else", user_id: "u9", expires_at: Date.now() + 1e9, mfa_ok: 1 });
+    const cookie = `sikhiuni_pwreset_psid=${psid}`;
+    await verifyCodePost({ request: post("/api/auth/verify-reset-code", { code }, cookie), env } as any);
+    const done = await resetPost({ request: post("/api/auth/reset-password", { password: NEW_PW }, cookie), env } as any);
+    expect(done.status).toBe(200);
+    expect(tables.sessions.map((x) => x.id)).not.toContain("stolen");
+    expect(tables.sessions.map((x) => x.id)).toContain("someone-else");
+    expect(tables.sessions.filter((x) => x.user_id === "u1")).toHaveLength(1);
   });
 
   it("WORKS FOR A LEGACY PASSWORDLESS ACCOUNT — this is the 'set my first password' on-ramp", async () => {
@@ -211,6 +244,25 @@ describe("the full code journey", () => {
     expect(tables.password_reset_codes).toHaveLength(0);
     // Even the right code is dead now.
     expect((await verifyCodePost({ request: post("/api/auth/verify-reset-code", { code }, cookie), env } as any)).status).toBe(400);
+  });
+
+  it("parallel guesses cannot outrun the cap: only 8 are ever compared", async () => {
+    const { env, tables, psid, code } = await started({ id: "u1", email: "h@example.com" });
+    const cookie = `sikhiuni_pwreset_psid=${psid}`;
+    const wrong = code === "000000" ? "111111" : "000000";
+    // 29 wrong guesses and then the right code, all in flight at once. With a
+    // read-then-write counter every one of them saw attempts = 0.
+    const guesses = [...Array(29).fill(wrong), code];
+    const results = await Promise.all(guesses.map((g) =>
+      verifyCodePost({ request: post("/api/auth/verify-reset-code", { code: g }, cookie), env } as any)));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(0);
+    expect(tables.password_reset_codes.some((r) => r.verified === 1)).toBe(false);
+  });
+
+  it("compares the code with safeEqual, not ===", async () => {
+    const src = (await import("node:fs")).readFileSync("functions/api/auth/verify-reset-code.js", "utf8");
+    expect(src).toContain("safeEqual(code, row.code)");
+    expect(src).not.toMatch(/code\s*[!=]==\s*row\.code/);
   });
 
   it("an unverified psid cannot set a password", async () => {

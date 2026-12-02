@@ -1,4 +1,4 @@
-import { json, requireMfa, logEvent } from "../_lib.js";
+import { json, requireMfa, logEvent, safeEqual } from "../_lib.js";
 
 // GET /api/admin/archive-requests-export -> approved (not-yet-archived) course ids
 // for scripts/import_drafts.py to flip to status:"archived" in courses.json, in the
@@ -6,7 +6,7 @@ import { json, requireMfa, logEvent } from "../_lib.js";
 // an admin session, OR `Authorization: Bearer ${EXPORT_TOKEN}` (import-drafts.yml).
 export async function onRequestGet({ request, env }) {
   const authHeader = request.headers.get("authorization") || "";
-  const bearerOk = !!env.EXPORT_TOKEN && authHeader === `Bearer ${env.EXPORT_TOKEN}`;
+  const bearerOk = !!env.EXPORT_TOKEN && safeEqual(authHeader, `Bearer ${env.EXPORT_TOKEN}`);
   let actor = null;
   if (!bearerOk) {
     const { user, error } = await requireMfa(env, request, ["admin"]);

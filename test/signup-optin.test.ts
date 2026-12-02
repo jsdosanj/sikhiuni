@@ -23,6 +23,7 @@ function recordingEnv(opts: {
   existingUser?: unknown;
   resendKey?: string;
   failOnOptinColumn?: boolean;
+  pending?: unknown;
 } = {}) {
   const calls: Call[] = [];
   const DB = {
@@ -34,6 +35,7 @@ function recordingEnv(opts: {
           calls.push({ sql, args: stmt._args });
           if (sql.includes("FROM users WHERE email")) return opts.existingUser ?? null;
           if (sql.includes("FROM user_mfa")) return null; // never MFA-enrolled in these tests
+          if (sql.startsWith("DELETE FROM pending_age_checks WHERE ticket = ? AND expires_at > ?")) return opts.pending ?? null;
           return null;
         },
         async run() {
@@ -83,7 +85,10 @@ const welcomeSends = () =>
 describe("GET /api/auth/sso — provision branch only", () => {
   const ssoReq = () => new Request("https://sikhiuni.com/api/auth/sso?sso_token=t&return=/dashboard.html");
 
-  it("a token WITH the claim seeds marketing_optin on first landing", async () => {
+  // 2 December 2026: first landing no longer creates the account. It holds the
+  // sign-in for the age step (functions/api/auth/_age.js) and /api/auth/age-confirm
+  // finishes it, so the opt-in seeding and the welcome moved there.
+  it("first landing holds the sign-in for the age step: no user, no welcome, the claim is kept", async () => {
     vi.resetModules();
     vi.doMock("../functions/_sso.js", async () => ({ ...(await vi.importActual("../functions/_sso.js")), verifySsoToken: async () => ({ email: "new@b.com", name: "New", iss: "sikhi.io", marketingOptIn: true }) }));
     const { onRequestGet } = await import("../functions/api/auth/sso.js");
@@ -91,32 +96,42 @@ describe("GET /api/auth/sso — provision branch only", () => {
     env.SSO_SHARED_SECRET = "a".repeat(64);
     const res = await onRequestGet({ request: ssoReq(), env } as any);
     expect(res.status).toBe(302);
-    const insert = userInsert(calls)!;
-    expect(insert.sql).toContain("marketing_optin");
-    expect(insert.args.at(-1)).toBe(1);
+    expect(res.headers.get("Location")).toBe("https://sikhiuni.com/login.html?age=1&next=%2Fdashboard.html");
+    expect(res.headers.get("Set-Cookie")).toMatch(/^sikhiuni_age_ticket=\w+; Path=\/api\/auth; HttpOnly; Secure/);
+    expect(userInsert(calls)).toBeUndefined();
+    expect(welcomeSends()).toHaveLength(0);
+    const held = calls.find((c) => c.sql.startsWith("INSERT INTO pending_age_checks"))!;
+    expect(held.args.slice(1, 5)).toEqual(["new@b.com", "New", 1, "sso"]);
     vi.doUnmock("../functions/_sso.js");
   });
 
-  it("a token WITHOUT the claim provisions with 0 — absence is not consent", async () => {
-    vi.resetModules();
-    vi.doMock("../functions/_sso.js", async () => ({ ...(await vi.importActual("../functions/_sso.js")), verifySsoToken: async () => ({ email: "new@b.com", name: null, iss: "sikhi.io" }) }));
-    const { onRequestGet } = await import("../functions/api/auth/sso.js");
-    const { env, calls } = recordingEnv();
-    env.SSO_SHARED_SECRET = "a".repeat(64);
-    await onRequestGet({ request: ssoReq(), env } as any);
-    expect(userInsert(calls)!.args.at(-1)).toBe(0);
-    vi.doUnmock("../functions/_sso.js");
+  const ageReq = () => new Request("https://sikhiuni.com/api/auth/age-confirm", {
+    method: "POST", headers: { "content-type": "application/json", Cookie: "sikhiuni_age_ticket=t1" },
+    body: JSON.stringify({ birthYear: 1990, birthMonth: 6 }),
   });
 
-  it("sends the welcome on first landing", async () => {
+  it("age-confirm seeds marketing_optin from the held claim; absence is not consent", async () => {
     vi.resetModules();
-    vi.doMock("../functions/_sso.js", async () => ({ ...(await vi.importActual("../functions/_sso.js")), verifySsoToken: async () => ({ email: "new@b.com", name: null, iss: "sikhi.io" }) }));
-    const { onRequestGet } = await import("../functions/api/auth/sso.js");
-    const { env } = recordingEnv({ resendKey: "re_test" });
-    env.SSO_SHARED_SECRET = "a".repeat(64);
-    await onRequestGet({ request: ssoReq(), env } as any);
+    const { onRequestPost } = await import("../functions/api/auth/age-confirm.js");
+    for (const [marketing, expected] of [[1, 1], [0, 0]] as const) {
+      const { env, calls } = recordingEnv({ pending: { email: "new@b.com", name: null, marketing, source: "sso", user_id: null } });
+      const res = await onRequestPost({ request: ageReq(), env } as any);
+      expect(res.status).toBe(200);
+      const insert = userInsert(calls)!;
+      expect(insert.sql).toContain("marketing_optin");
+      expect(insert.args.at(-1)).toBe(expected);
+    }
+  });
+
+  it("age-confirm sends the welcome once for a sikhi.io first landing, and none for a sister-site password", async () => {
+    vi.resetModules();
+    const { onRequestPost } = await import("../functions/api/auth/age-confirm.js");
+    const sso = recordingEnv({ resendKey: "re_test", pending: { email: "new@b.com", name: null, marketing: 0, source: "sso", user_id: null } });
+    await onRequestPost({ request: ageReq(), env: sso.env } as any);
     expect(welcomeSends()).toHaveLength(1);
-    vi.doUnmock("../functions/_sso.js");
+    const family = recordingEnv({ resendKey: "re_test", pending: { email: "fam@b.com", name: null, marketing: 0, source: "family", user_id: null } });
+    await onRequestPost({ request: ageReq(), env: family.env } as any);
+    expect(welcomeSends()).toHaveLength(1);
   });
 
   it("an EXISTING user: no optin write, no INSERT, no welcome", async () => {

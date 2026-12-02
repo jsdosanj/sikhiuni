@@ -6,7 +6,7 @@ import DeptSections from '../../components/departments/DeptSections.astro';
 import { departments } from '../../lib/departments';
 const d = departments.find((x) => x.id === 'health')!;
 
-// Medical school prep. A sibling Dosanjh Labs site, not a course in this
+// Medical school prep. A separate free site from the same team, not a course in this
 // department's catalogue — so it renders as its own signature module above
 // DeptSections rather than joining the topic rows. The mono destination label
 // is derived from the real href, never written by hand (same rule as /external).
@@ -74,10 +74,10 @@ const ld = {
         <span class="he-prep-desc">{prep.desc}</span>
       </a>
       <p class="he-prep-fine">
-        A Dosanjh Labs project, from the same team as Sikhi University, and free.
+        A separate free site from the same team as Sikhi University.
         &ldquo;MCAT&rdquo; is a programme and registered mark of the Association of American
-        Medical Colleges; neither Sikhi University nor Dosanjh Labs is affiliated with,
-        sponsored by, or endorsed by the AAMC.
+        Medical Colleges. Sikhi University is not affiliated with, sponsored by, or
+        endorsed by the AAMC.
       </p>
     </section>
 

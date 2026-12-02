@@ -1,4 +1,4 @@
-import { readCookie, json, logEvent } from "../_lib.js";
+import { readCookie, json, logEvent, safeEqual } from "../_lib.js";
 import { PSID_COOKIE } from "./forgot-password.js";
 
 // POST /api/auth/verify-reset-code { code }
@@ -28,21 +28,31 @@ export async function onRequestPost({ request, env }) {
   if (!code) return json({ error: "Enter the code from your email.", code: "code_required" }, 400);
 
   const now = Date.now();
+  // ONE statement counts the attempt and hands back the code, and it only does
+  // either while the ticket is live and under the cap. Reading the count and
+  // adding to it in two statements let parallel requests all pass the check
+  // before any of them landed, so one emailed code was worth far more than 8
+  // guesses (audit S1, 2026-12-02). The comparison happens after the count.
   const row = await env.DB.prepare(
-    "SELECT psid, user_id, code, attempts FROM password_reset_codes WHERE psid = ? AND expires_at > ?"
-  ).bind(psid, now).first();
-  // Identical answer for "no such psid" and "wrong code": neither tells the
-  // caller anything about whether the email had an account behind it.
-  if (!row) return json({ error: "That code isn’t right (or it expired). Please start again.", code: "invalid_or_expired" }, 400);
-
-  if (row.attempts >= MAX_ATTEMPTS) {
-    await env.DB.prepare("DELETE FROM password_reset_codes WHERE psid = ?").bind(psid).run();
-    return json({ error: "Too many wrong codes. Please start again.", code: "too_many_attempts" }, 429);
+    "UPDATE password_reset_codes SET attempts = attempts + 1 WHERE psid = ? AND expires_at > ? AND attempts < ? RETURNING user_id, code, attempts"
+  ).bind(psid, now, MAX_ATTEMPTS).first();
+  if (!row) {
+    // No ticket, an expired one, or one that has used its attempts. This read
+    // only picks the message; it grants nothing.
+    const spent = await env.DB.prepare(
+      "SELECT attempts FROM password_reset_codes WHERE psid = ? AND expires_at > ?"
+    ).bind(psid, now).first();
+    if (spent && spent.attempts >= MAX_ATTEMPTS) {
+      await env.DB.prepare("DELETE FROM password_reset_codes WHERE psid = ?").bind(psid).run();
+      return json({ error: "Too many wrong codes. Please start again.", code: "too_many_attempts" }, 429);
+    }
+    // Identical answer for "no such psid" and "wrong code": neither tells the
+    // caller anything about whether the email had an account behind it.
+    return json({ error: "That code isn’t right (or it expired). Please start again.", code: "invalid_or_expired" }, 400);
   }
 
-  if (code !== row.code) {
-    await env.DB.prepare("UPDATE password_reset_codes SET attempts = attempts + 1 WHERE psid = ?").bind(psid).run();
-    await logEvent(env, null, "reset_code_failed", null, "attempt=" + (row.attempts + 1), { outcome: "fail", subject: row.user_id, targetType: "account" });
+  if (!safeEqual(code, row.code)) {
+    await logEvent(env, null, "reset_code_failed", null, "attempt=" + row.attempts, { outcome: "fail", subject: row.user_id, targetType: "account" });
     return json({ error: "That code isn’t right. Check your email and try again.", code: "invalid_or_expired" }, 400);
   }
 

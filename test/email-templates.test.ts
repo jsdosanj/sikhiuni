@@ -206,3 +206,11 @@ describe("certificateEarnedTemplate kind", () => {
     expect(certificateEarnedTemplate("H", "SU-1", "program").html).toContain("completed a program");
   });
 });
+
+describe("welcome email: the display name is escaped in the HTML part", () => {
+  it("a name carrying markup arrives as text, not as markup", () => {
+    const t = welcomeTemplate('<img src=x onerror="alert(1)">Harjit');
+    expect(t.html).not.toContain("<img src=x");
+    expect(t.html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;Harjit");
+  });
+});

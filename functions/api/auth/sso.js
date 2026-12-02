@@ -1,7 +1,7 @@
 import { newId, sessionCookie, isAdminEmail, logEvent } from "../_lib.js";
 import { sessionNeedsMfa } from "./_trusted-device.js";
 import { verifySsoToken, safeSsoReturnPath } from "../../_sso.js";
-import { insertUserWithOptin, sendWelcomeEmail } from "./_onboarding.js";
+import { isAgeBlocked, startAgeCheck, hasAgeConfirmation, AGE_CHECK_EXISTING_ACCOUNTS, UNDER_AGE_MESSAGE } from "./_age.js";
 
 async function sha256Hex(input) {
   const bytes = new TextEncoder().encode(input);
@@ -57,31 +57,36 @@ export async function onRequestGet(context) {
   ).bind(tokenHash, Date.now()).run();
   if (consume?.meta && consume.meta.changes === 0) return fail("This sign-in link is invalid or expired.");
 
-  const email = payload.email;
+  // Lower-cased, as every other path stores and looks up email (audit S4): a
+  // token for "Name@Example.com" must find the account "name@example.com".
+  const email = String(payload.email).trim().toLowerCase();
   let user = await env.DB.prepare("SELECT id, role FROM users WHERE email = ?").bind(email).first();
   const wantAdmin = isAdminEmail(env, email);
+  // The local URL to come back to after an age step, carried in the query string.
+  const ageStep = `${base}/login.html?age=1&next=${encodeURIComponent(safeReturn)}`;
   if (!user) {
-    // FIRST LANDING = this person's signup moment here, so it is the one and
-    // only place that seeds marketing_optin from the token's optional
-    // `marketingOptIn` claim, and the one and only place that mails a
-    // welcome. Absence of the claim reads as no consent (an older sikhi.io
-    // issuer simply doesn't send it). On every LATER login the existing-user
-    // branches below run instead and never touch the column -- a choice made
-    // on this site must win over the hub's echo of it, and re-syncing on
-    // every login would silently clobber it.
-    const id = newId();
-    const role = wantAdmin ? "admin" : "learner";
-    await insertUserWithOptin(env, {
-      id, email, name: payload.name || null, role, createdAt: Date.now(),
-      emailVerified: true, marketing: payload.marketingOptIn === true,
+    // FIRST LANDING = this person's signup moment here. No account is made until
+    // the age step is answered (owner decision, 2 December 2026; see _age.js):
+    // the sign-in is held for 15 minutes and finished by /api/auth/age-confirm,
+    // which is also the one place that seeds marketing_optin from the token's
+    // optional `marketingOptIn` claim and mails the welcome. Absence of the claim
+    // reads as no consent. On every LATER login the existing-user branch below
+    // runs instead and never touches the column -- a choice made on this site
+    // must win over the hub's echo of it.
+    if (isAgeBlocked(request)) return fail(UNDER_AGE_MESSAGE);
+    const cookie = await startAgeCheck(env, {
+      email, name: payload.name || null, marketing: payload.marketingOptIn === true, source: "sso",
     });
-    user = { id, role };
-    await logEvent(env, { id, role }, "user_created", email, "sso:sikhi.io");
-    sendWelcomeEmail(context, email, payload.name || null);
+    return new Response(null, { status: 302, headers: { Location: ageStep, "Set-Cookie": cookie } });
   } else if (wantAdmin && user.role !== "admin") {
     await env.DB.prepare("UPDATE users SET role='admin' WHERE id=?").bind(user.id).run();
     await logEvent(env, user, "admin_granted", user.id, "ADMIN_EMAILS via sso", { subject: user.id, targetType: "user", before: user.role, after: "admin" });
     user = { ...user, role: "admin" };
+  }
+  if (AGE_CHECK_EXISTING_ACCOUNTS && !(await hasAgeConfirmation(env, user.id))) {
+    if (isAgeBlocked(request)) return fail(UNDER_AGE_MESSAGE);
+    const cookie = await startAgeCheck(env, { email, source: "sso", userId: user.id });
+    return new Response(null, { status: 302, headers: { Location: ageStep, "Set-Cookie": cookie } });
   }
 
   const sid = newId() + newId();

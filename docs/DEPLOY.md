@@ -27,7 +27,7 @@ Production **auto-deploys on merge to `master`** via GitHub Actions. Every push 
 Merge the PR once CI is green and the deploy job publishes the Worker to production.
 
 ### Manual fallback
-From a maintainer laptop with `wrangler` authenticated to the Dosanjh Labs account:
+From a maintainer laptop with `wrangler` authenticated to the production Cloudflare account:
 
 ```bash
 wrangler deploy        # runs the [build] command, then publishes worker.js + web/dist

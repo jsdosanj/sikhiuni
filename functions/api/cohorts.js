@@ -1,5 +1,25 @@
 import { schemaOnce } from "./_schema-once.js";
 import { json, getUser, newId, logEvent, isCourseTeacher } from "./_lib.js";
+import { checkRateLimit } from "./_rate-limit.js";
+
+// Invite codes: 10 characters from an alphabet with no lookalikes (no I, L, O, U,
+// 0 or 1), about 5.9 x 10^14 values. The old 6 hex characters (16.7 million) could
+// be guessed (audit S5, 2026-12-02). Codes already issued keep working: the join
+// looks the code up exactly as typed, whatever its length.
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
+const CODE_LENGTH = 10;
+function inviteCode() {
+  const bytes = new Uint8Array(CODE_LENGTH);
+  let out = "";
+  while (out.length < CODE_LENGTH) {
+    crypto.getRandomValues(bytes);
+    // 240 is the largest multiple of 30 below 256: rejecting the rest keeps every letter equally likely.
+    for (const b of bytes) if (b < 240 && out.length < CODE_LENGTH) out += CODE_ALPHABET[b % 30];
+  }
+  return out;
+}
+// Join attempts per learner per hour, on top of the per-IP limit in worker.js.
+const JOIN_LIMIT = 20;
 
 // Cohort mode: a teacher (or admin) creates a cohort for a course and shares an
 // invite code; learners join with the code (which also enrols them); the owner
@@ -86,7 +106,7 @@ export async function onRequestPost({ request, env }) {
 
     // Unique, human-typable invite code; retry on the (rare) collision.
     for (let attempt = 0; attempt < 5; attempt++) {
-      const code = newId().slice(0, 6).toUpperCase();
+      const code = inviteCode();
       try {
         const id = newId();
         await env.DB.prepare("INSERT INTO cohorts (id, course_id, name, invite_code, owner_id, created_at) VALUES (?,?,?,?,?,?)")
@@ -101,6 +121,9 @@ export async function onRequestPost({ request, env }) {
   if (action === "join") {
     const code = (b.code || "").toString().trim().toUpperCase().slice(0, 12);
     if (!code) return json({ error: "Enter an invite code." }, 400);
+    if (!(await checkRateLimit(env, "cohort_join:" + user.id, JOIN_LIMIT, 3600))) {
+      return json({ error: "Too many tries. Please wait an hour and try again, or ask your teacher for the code." }, 429);
+    }
     const cohort = await env.DB.prepare("SELECT id, course_id, name FROM cohorts WHERE invite_code=?").bind(code).first();
     if (!cohort) return json({ error: "That code doesn't match a cohort." }, 404);
     const now = Date.now();

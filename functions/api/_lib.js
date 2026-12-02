@@ -18,6 +18,19 @@ export function readCookie(request, name) {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
+// Constant-time string comparison for secrets (emailed codes, bearer tokens). The loop
+// always runs to the longer length, so timing shows at most the length, never how
+// many leading characters matched.
+export function safeEqual(a, b) {
+  const enc = new TextEncoder();
+  const x = enc.encode(String(a == null ? "" : a));
+  const y = enc.encode(String(b == null ? "" : b));
+  let diff = x.length ^ y.length;
+  const n = Math.max(x.length, y.length);
+  for (let i = 0; i < n; i++) diff |= (x[i] || 0) ^ (y[i] || 0);
+  return diff === 0;
+}
+
 export function sessionCookie(id, maxAgeSec) {
   // httpOnly + Secure + SameSite=Lax. maxAgeSec=0 clears it.
   return `su_session=${id}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSec}`;

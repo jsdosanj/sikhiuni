@@ -20,6 +20,7 @@ const NOT_EXPORTED: Record<string, string> = {
   sessions: "secret session ids",
   mfa_backup_codes: "secret (hashed) codes",
   events: "append-only audit log; the account's own security events are shown at /api/account/activity",
+  pending_age_checks: "a sign-in held for at most 15 minutes for its age step; holds only what the sign-in already carried",
 };
 const NOT_DELETED: Record<string, string> = {
   events: "append-only audit log, kept for integrity (opaque id only; network fields erased at 90 days)",
@@ -68,6 +69,10 @@ function makeEnv() {
     INSERT INTO mfa_trusted_devices (token_hash, user_id, created_at, expires_at) VALUES ('h','u1',${now},${now + 1e6});
     INSERT INTO cohort_members VALUES ('co1','u1',${now});
     INSERT INTO push_subs (endpoint, p256dh, auth, user_id, created_at) VALUES ('https://push/x','k','a','u1',${now});
+    INSERT INTO daily_activity VALUES ('u1','2026-12-01',1200);
+    INSERT INTO age_confirmations VALUES ('u1',16,${now});
+    INSERT INTO pending_age_checks (ticket, email, source, expires_at, created_at) VALUES ('t','u1@x.com','sso',${now + 1e6},${now});
+    INSERT INTO announcements (id, course_id, author_id, author_name, body, created_at) VALUES ('an1','C','u1','u1@x.com','Class moved',${now});
   `);
   return { sql, env: { DB, MEDIA: { delete: async () => {} } } };
 }
@@ -87,6 +92,9 @@ describe("handlers on the full schema", () => {
     expect(d.trusted_devices).toHaveLength(1);
     expect(JSON.stringify(d)).not.toContain('"h"'); // token hash never exported
     expect(d.cohort_memberships).toHaveLength(1);
+    expect(d.daily_activity).toEqual([{ day: "2026-12-01", active_seconds: 1200 }]);
+    expect(d.age_confirmation).toEqual([expect.objectContaining({ floor: 16 })]);
+    expect(d.announcements_written).toHaveLength(1);
   });
 
   it("delete erases the user's rows and keeps anonymous answers", async () => {
@@ -94,10 +102,13 @@ describe("handlers on the full schema", () => {
     const r = await deletePost({ request: req("/api/account/delete", { confirm: "DELETE" }), env } as any);
     expect(r.status).toBe(200);
     const n = (q: string) => (sql.prepare(q).get() as any).n;
-    for (const t of ["journal_entries", "assignment_extensions", "course_accommodations", "poll_participants", "mfa_trusted_devices", "cohort_members", "push_subs"])
+    for (const t of ["journal_entries", "assignment_extensions", "course_accommodations", "poll_participants", "mfa_trusted_devices", "cohort_members", "push_subs", "daily_activity", "age_confirmations"])
       expect(n(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id='u1'`), t).toBe(0);
     expect(n("SELECT COUNT(*) AS n FROM poll_responses")).toBe(1); // r2, anonymous
     expect(n("SELECT COUNT(*) AS n FROM users WHERE id='u1'")).toBe(0);
+    expect(n("SELECT COUNT(*) AS n FROM pending_age_checks")).toBe(0);
+    expect(n("SELECT COUNT(*) AS n FROM announcements WHERE author_name IS NOT NULL")).toBe(0);
+    expect(n("SELECT COUNT(*) AS n FROM announcements")).toBe(1); // stays with the course
   });
 
   it("merge moves the new tables and drops trusted devices (credentials never move)", async () => {

@@ -1,5 +1,5 @@
 import { verifyFamilyCredentials, familyErrorMessage } from '../../familyCredentials.js';
-import { insertUserWithOptin } from './_onboarding.js';
+import { isAgeBlocked, startAgeCheck, hasAgeConfirmation, AGE_CHECK_EXISTING_ACCOUNTS, UNDER_AGE_MESSAGE } from './_age.js';
 import { newId, sessionCookie, logEvent, json } from "../_lib.js";
 import { sessionNeedsMfa } from "./_trusted-device.js";
 
@@ -12,6 +12,13 @@ async function alertOnLoginBurst(env, identifier, subject) {
       .bind(identifier, Date.now() - 15 * 60 * 1000).first();
     if (r && r.n === 10) await logEvent(env, null, "login_failed_burst", identifier, "10 failed sign-ins in 15 minutes", { outcome: "fail", subject, targetType: "account" });
   } catch { /* best effort */ }
+}
+
+const AGE_STEP_MESSAGE = 'To finish signing in, please tell us the month and year you were born.';
+async function holdForAgeStep(env, request, check) {
+  if (isAgeBlocked(request)) return json({ error: UNDER_AGE_MESSAGE, code: 'age' }, 403);
+  const cookie = await startAgeCheck(env, check);
+  return json({ error: AGE_STEP_MESSAGE, code: 'age_required' }, 403, { 'Set-Cookie': cookie });
 }
 
 // POST /api/auth/login { identifier, password }
@@ -37,6 +44,7 @@ export async function onRequestPost({ request, env }) {
   // nonexistent account or one with no password set yet (magic-link-only).
   // This runs for BOTH branches — an unknown username has to cost the same as
   // an unknown email, or the new lookup becomes an enumeration oracle.
+  let via = 'password'; // how this sign-in was proven, for the age step's log line
   const storedHash = u?.password_hash || DUMMY_HASH;
   const passOk = await verifyPassword(password, storedHash);
   if (!u || !u.password_hash || !passOk) {
@@ -47,14 +55,19 @@ export async function onRequestPost({ request, env }) {
       await alertOnLoginBurst(env, identifier, u ? u.id : null);
       return json({ error: familyErrorMessage(proof), code: proof.error }, proof.error === 'family_unavailable' ? 503 : 401);
     }
+    via = 'family';
     const { email, name } = proof.identity;
     u = await env.DB.prepare('SELECT id,email,role FROM users WHERE email = ?').bind(email).first();
     if (!u) {
-      try { await insertUserWithOptin(env, { id: newId(), email, name, role: 'learner', createdAt: Date.now(), emailVerified: true, marketing: false }); }
-      catch (e) { if (!/UNIQUE constraint/i.test(String(e))) throw e; }
-      u = await env.DB.prepare('SELECT id,email,role FROM users WHERE email = ?').bind(email).first();
-      if (!u) return json({error:'Unable to create your local session. Please try again.'},503);
+      // First sign-in here with a sikhi.io or PanjabiUni password: no local account
+      // is made until the age step is answered (owner decision, 2 December 2026;
+      // see _age.js). The sign-in is held for 15 minutes and finished by
+      // /api/auth/age-confirm.
+      return holdForAgeStep(env, request, { email, name, source: 'family' });
     }
+  }
+  if (AGE_CHECK_EXISTING_ACCOUNTS && !(await hasAgeConfirmation(env, u.id))) {
+    return holdForAgeStep(env, request, { email: u.email, source: via, userId: u.id });
   }
 
   const sid = newId() + newId();

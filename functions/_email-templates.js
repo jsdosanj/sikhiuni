@@ -203,7 +203,8 @@ function button(href, label) {
 // Transactional: it says what the account is and points at it. No marketing
 // content -- marketing_optin governs FUTURE sends, not this one.
 export function welcomeTemplate(name) {
-  const greeting = name ? `Waheguru Ji Ka Khalsa, Waheguru Ji Ki Fateh &mdash; and welcome, ${name}.` : "Waheguru Ji Ka Khalsa, Waheguru Ji Ki Fateh.";
+  // The name comes from the person (or from sikhi.io), so it is escaped before it goes into HTML.
+  const greeting = name ? `Waheguru Ji Ka Khalsa, Waheguru Ji Ki Fateh &mdash; and welcome, ${escHtml(name)}.` : "Waheguru Ji Ka Khalsa, Waheguru Ji Ki Fateh.";
   const highlight = (label, detail) =>
     `<tr><td style="padding-bottom:14px;">
        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">

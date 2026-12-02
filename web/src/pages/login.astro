@@ -120,6 +120,32 @@ import Base from '../layouts/Base.astro';
           <p class="text-center" id="forgot-wrap"><a href="/reset-password.html" id="forgot-link" class="font-mono text-[11px] tracking-[0.08em] text-white/[0.62] underline underline-offset-2">Forgot password?</a></p>
         </form>
 
+        <!-- Age step for a first sign-in here from sikhi.io, or with a sikhi.io or
+             PanjabiUni password: the account is only made once this is answered
+             (functions/api/auth/_age.js). Neutral, like the sign-up screen: no hint
+             of the minimum age, which is checked server-side and never stored. -->
+        <form id="age-form" class="mt-7 hidden space-y-5">
+          <p class="font-sans text-sm text-white/[0.72]">To finish signing in, please tell us the month and year you were born.</p>
+          <fieldset><legend class="field-label-dark">Date of birth</legend>
+            <div class="mt-2 flex gap-3">
+              <label class="sr-only" for="age-birth-month">Birth month</label>
+              <select id="age-birth-month" data-testid="age-birth-month" required class="w-1/2 rounded-[2px] border border-white/[0.34] bg-navy px-3 py-3.5 text-base text-white focus:border-saffron focus:outline-none">
+                <option value="">Month</option>
+                {['January','February','March','April','May','June','July','August','September','October','November','December'].map((m, i) => <option value={String(i + 1)}>{m}</option>)}
+              </select>
+              <label class="sr-only" for="age-birth-year">Birth year</label>
+              <select id="age-birth-year" data-testid="age-birth-year" required class="w-1/2 rounded-[2px] border border-white/[0.34] bg-navy px-3 py-3.5 text-base text-white focus:border-saffron focus:outline-none">
+                <option value="">Year</option>
+                {Array.from({ length: 101 }, (_, i) => new Date().getFullYear() - i).map((y) => <option value={String(y)}>{y}</option>)}
+              </select>
+            </div>
+          </fieldset>
+          <button id="age-btn" type="submit" data-testid="age-submit" class="btn btn-primary w-full justify-center">Continue</button>
+        </form>
+
+        <!-- Shown beside the button that creates an account (sign-up and the age step). -->
+        <p id="signup-legal" class="mt-4 hidden text-center font-sans text-sm text-white/[0.72]">Before you create an account, please read our <a href="/legal#terms" class="underline underline-offset-2">Terms of Service</a> and <a href="/legal#privacy" class="underline underline-offset-2">Privacy Policy</a>.</p>
+
         <div id="out" class="mt-4"></div>
 
         <!-- The shared cross-site family mark. Rendered identically on
@@ -165,6 +191,9 @@ import Base from '../layouts/Base.astro';
     const regStep2 = document.getElementById('reg-step-2')!;
     const regStep2Links = document.getElementById('reg-step-2-links')!;
     const forgotWrap = document.getElementById('forgot-wrap')!;
+    const signupLegal = document.getElementById('signup-legal')!;
+    const passwordForm = document.getElementById('password-form')!;
+    const ageForm = document.getElementById('age-form')!;
     const passwordBtn = document.getElementById('password-btn') as HTMLButtonElement;
 
     const identifierInput = document.getElementById('identifier') as HTMLInputElement;
@@ -189,6 +218,7 @@ import Base from '../layouts/Base.astro';
       regStep2.classList.toggle('hidden', !signup || regStep !== 2);
       regStep2Links.classList.toggle('hidden', !signup || regStep !== 2);
       forgotWrap.classList.toggle('hidden', signup);
+      signupLegal.classList.toggle('hidden', !signup);
 
       regUsername.required = signup && regStep === 1;
       regEmail.required = signup && regStep === 1;
@@ -220,6 +250,47 @@ import Base from '../layouts/Base.astro';
     });
 
     render();
+
+    // The age step: everything else on the card is put away until it is answered.
+    function showAgeStep() {
+      passwordForm.classList.toggle('hidden', true);
+      roleFieldset.classList.toggle('hidden', true);
+      marketingFieldset.classList.toggle('hidden', true);
+      sub.classList.toggle('hidden', true);
+      if (sharedLogin) sharedLogin.classList.toggle('hidden', true);
+      ageForm.classList.toggle('hidden', false);
+      signupLegal.classList.toggle('hidden', false);
+      h1.textContent = 'One more step';
+    }
+    function hideAgeStep() {
+      ageForm.classList.toggle('hidden', true);
+      passwordForm.classList.toggle('hidden', false);
+      sub.classList.toggle('hidden', false);
+      if (sharedLogin) sharedLogin.classList.toggle('hidden', false);
+      mode = 'signin';
+      render();
+    }
+    if (params.get('age') === '1') showAgeStep();
+
+    ageForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const ageBtn = document.getElementById('age-btn') as HTMLButtonElement;
+      ageBtn.disabled = true;
+      try {
+        const { ok, d } = await postJson('/api/auth/age-confirm', {
+          birthMonth: Number((document.getElementById('age-birth-month') as HTMLSelectElement).value) || null,
+          birthYear: Number((document.getElementById('age-birth-year') as HTMLSelectElement).value) || null,
+        });
+        if (!ok && d.code === 'age') { ageForm.innerHTML = ''; signupLegal.classList.toggle('hidden', true); problem(d.error); return; } // no retry with a different answer
+        if (!ok && d.code === 'no_pending_check') { hideAgeStep(); problem(d.error); return; }
+        if (!ok) { problem(d.error || 'Could not finish signing in.'); return; }
+        location.href = d.mfaRequired ? '/mfa?next=' + encodeURIComponent(next) : next;
+      } catch {
+        problem('Network error. Please try again.');
+      } finally {
+        ageBtn.disabled = false;
+      }
+    });
 
     document.getElementById('reg-back')!.addEventListener('click', () => { regStep = 1; clearOut(); render(); });
 
@@ -278,6 +349,7 @@ import Base from '../layouts/Base.astro';
           const password = passwordInput.value;
           if (!identifier || !password) return;
           const { ok, d } = await postJson('/api/auth/login', { identifier, password });
+          if (!ok && d.code === 'age_required') { clearOut(); showAgeStep(); return; }
           if (!ok) { problem(d.error || 'Could not sign in.'); return; }
           location.href = d.mfaRequired ? '/mfa?next=' + encodeURIComponent(next) : next;
           return;
