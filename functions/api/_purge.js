@@ -7,6 +7,10 @@ export const EXPIRED_ROW_PURGES = [
   ["password_reset_codes", "expires_at", 0],
   ["pending_age_checks", "expires_at", 0],
   ["used_sso_tokens", "used_at", 24 * 60 * 60 * 1000],
+  // Honeypot trap events are security personal data: kept 14 days, then deleted.
+  ["honeypot_events", "created_at", 14 * 24 * 60 * 60 * 1000],
+  // Expired temporary blocks (until in the past) are no longer enforced; clear them.
+  ["honeypot_blocks", "until", 0],
 ];
 
 

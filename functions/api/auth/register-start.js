@@ -2,6 +2,7 @@ import { newId, json } from "../_lib.js";
 import { checkRateLimit } from "../_rate-limit.js";
 import { handleProblem, normalizeHandle, HANDLE_PROBLEM_MESSAGE } from "./_handle-rules.js";
 import { registrationCodeTemplate, existingAccountTemplate } from "../../_email-templates.js";
+import { recordTrap } from "../_honeypot.js";
 import { MIN_AGE, ageInYears, isAgeBlocked, checkBirthDate, UNDER_AGE_MESSAGE } from "./_age.js";
 
 // POST /api/auth/register-start { username, email, marketing? }
@@ -114,6 +115,17 @@ export async function onRequestPost(context) {
   const { request, env } = context;
   let body;
   try { body = await request.json(); } catch { return json({ error: "bad request" }, 400); }
+
+  // Hidden honeypot field (`website`): a real sign-up form never fills it. Answer
+  // exactly as a successful first step would and create nothing, and record a
+  // low-severity trap off the response path.
+  if (typeof body?.website === "string" && body.website.trim()) {
+    const trap = recordTrap(env, request, { severity: "low", kind: "hidden_field", path: "/api/auth/register-start" });
+    if (context.waitUntil) context.waitUntil(trap); else trap.catch(() => {});
+    const email = String(body?.email || "").trim().toLowerCase();
+    const username = normalizeHandle(body?.username);
+    return json({ ok: true, email, username });
+  }
 
   if (isAgeBlocked(request)) return json({ error: UNDER_AGE_MESSAGE, code: "age" }, 403);
   const answer = checkBirthDate(body);

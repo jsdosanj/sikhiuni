@@ -123,6 +123,7 @@
     <li><strong>Security alerts.</strong> A few high-risk events (for example many failed sign-ins for one account, or administrator access being granted) send a short alert email to our own inbox. It can include the account or email address concerned.</li>
     <li><strong>Server logs.</strong> Cloudflare's Workers Logs record every request to our server (not a sample), with the address requested, the time, the result and technical details such as country, together with the lines our code writes when something goes wrong. Some of those lines include an IP address (when a rate limit is reached) or an email address (when an email could not be sent).</li>
     <li><strong>Rate limits.</strong> To stop abuse we count requests for each IP address (for IPv6, each block of addresses) and, for some actions, each email address or account, over windows of up to 1 hour.</li>
+    <li><strong>Automated-abuse traps.</strong> To catch scanners and attackers, the site runs decoy addresses and hidden form fields that no real visitor requests or fills; when one is triggered we record a salted one-way hash of the IP address (never the address itself), the address requested, a short browser description and the approximate country, and we may briefly refuse write actions from that hash. These security records are used only to protect the site and are deleted after fourteen days.</li>
   </ul>
 
   <h3 id="recipients">Who can see your information, and who receives it</h3>
@@ -375,6 +376,7 @@
       <li><strong>ਸੁਰੱਖਿਆ ਚੇਤਾਵਨੀਆਂ।</strong> ਕੁਝ ਵੱਧ ਖ਼ਤਰੇ ਵਾਲੀਆਂ ਘਟਨਾਵਾਂ (ਜਿਵੇਂ ਇੱਕ ਖਾਤੇ ਲਈ ਕਈ ਨਾਕਾਮ ਸਾਈਨ ਇਨ, ਜਾਂ ਕਿਸੇ ਨੂੰ ਪ੍ਰਬੰਧਕ ਪਹੁੰਚ ਮਿਲਣਾ) ਉੱਤੇ ਸਾਡੇ ਆਪਣੇ ਇਨਬਾਕਸ ਨੂੰ ਇੱਕ ਛੋਟੀ ਚੇਤਾਵਨੀ ਈਮੇਲ ਜਾਂਦੀ ਹੈ। ਇਸ ਵਿੱਚ ਸੰਬੰਧਿਤ ਖਾਤਾ ਜਾਂ ਈਮੇਲ ਪਤਾ ਹੋ ਸਕਦਾ ਹੈ।</li>
       <li><strong>ਸਰਵਰ ਲੌਗ।</strong> Cloudflare ਦੇ Workers Logs ਸਾਡੇ ਸਰਵਰ ਨੂੰ ਆਈ ਹਰ ਬੇਨਤੀ ਦਰਜ ਕਰਦੇ ਹਨ (ਸਿਰਫ਼ ਨਮੂਨਾ ਨਹੀਂ): ਮੰਗਿਆ ਪਤਾ, ਸਮਾਂ, ਨਤੀਜਾ ਅਤੇ ਦੇਸ਼ ਵਰਗੇ ਤਕਨੀਕੀ ਵੇਰਵੇ, ਨਾਲ ਹੀ ਉਹ ਸਤਰਾਂ ਜੋ ਸਾਡਾ ਕੋਡ ਕੁਝ ਗ਼ਲਤ ਹੋਣ ’ਤੇ ਲਿਖਦਾ ਹੈ। ਇਹਨਾਂ ਵਿੱਚੋਂ ਕੁਝ ਸਤਰਾਂ ਵਿੱਚ IP ਪਤਾ (ਜਦੋਂ ਦਰ-ਸੀਮਾ ਪੂਰੀ ਹੋ ਜਾਵੇ) ਜਾਂ ਈਮੇਲ ਪਤਾ (ਜਦੋਂ ਕੋਈ ਈਮੇਲ ਨਾ ਭੇਜੀ ਜਾ ਸਕੇ) ਹੁੰਦਾ ਹੈ।</li>
       <li><strong>ਦਰ-ਸੀਮਾ।</strong> ਗ਼ਲਤ ਵਰਤੋਂ ਰੋਕਣ ਲਈ ਅਸੀਂ ਹਰ IP ਪਤੇ ਤੋਂ (IPv6 ਲਈ ਪਤਿਆਂ ਦੇ ਹਰ ਬਲਾਕ ਤੋਂ) ਅਤੇ ਕੁਝ ਕਾਰਵਾਈਆਂ ਲਈ ਹਰ ਈਮੇਲ ਪਤੇ ਜਾਂ ਖਾਤੇ ਤੋਂ ਆਈਆਂ ਬੇਨਤੀਆਂ ਗਿਣਦੇ ਹਾਂ, ਵੱਧ ਤੋਂ ਵੱਧ 1 ਘੰਟੇ ਦੇ ਸਮੇਂ ਲਈ।</li>
+      <li><strong>ਆਟੋਮੈਟਿਕ ਦੁਰਵਰਤੋਂ ਦੇ ਜਾਲ।</strong> ਸਕੈਨਰਾਂ ਅਤੇ ਹਮਲਾਵਰਾਂ ਨੂੰ ਫੜਨ ਲਈ, ਸਾਈਟ ਉੱਤੇ ਕੁਝ ਨਕਲੀ ਪਤੇ ਅਤੇ ਲੁਕੇ ਹੋਏ ਫ਼ਾਰਮ ਖ਼ਾਨੇ ਹਨ ਜਿਨ੍ਹਾਂ ਨੂੰ ਕੋਈ ਅਸਲ ਵਿਜ਼ਿਟਰ ਕਦੇ ਨਹੀਂ ਮੰਗਦਾ ਜਾਂ ਨਹੀਂ ਭਰਦਾ; ਜਦੋਂ ਕੋਈ ਇਹਨਾਂ ਨੂੰ ਛੂੰਹਦਾ ਹੈ ਤਾਂ ਅਸੀਂ IP ਪਤੇ ਦਾ ਲੂਣ-ਵਾਲਾ ਇਕ-ਤਰਫ਼ਾ ਹੈਸ਼ (ਪਤਾ ਆਪ ਕਦੇ ਨਹੀਂ), ਮੰਗਿਆ ਪਤਾ, ਬ੍ਰਾਊਜ਼ਰ ਦਾ ਛੋਟਾ ਵੇਰਵਾ ਅਤੇ ਅੰਦਾਜ਼ਨ ਦੇਸ਼ ਦਰਜ ਕਰਦੇ ਹਾਂ, ਅਤੇ ਉਸ ਹੈਸ਼ ਤੋਂ ਲਿਖਣ ਵਾਲੀਆਂ ਕਾਰਵਾਈਆਂ ਨੂੰ ਥੋੜ੍ਹੇ ਸਮੇਂ ਲਈ ਰੋਕ ਸਕਦੇ ਹਾਂ। ਇਹ ਸੁਰੱਖਿਆ ਰਿਕਾਰਡ ਸਿਰਫ਼ ਸਾਈਟ ਦੀ ਰਾਖੀ ਲਈ ਵਰਤੇ ਜਾਂਦੇ ਹਨ ਅਤੇ ਚੌਦਾਂ ਦਿਨਾਂ ਬਾਅਦ ਮਿਟਾ ਦਿੱਤੇ ਜਾਂਦੇ ਹਨ।</li>
     </ul>
 
     <h3 id="pa-recipients">ਤੁਹਾਡੀ ਜਾਣਕਾਰੀ ਕੌਣ ਵੇਖ ਸਕਦਾ ਹੈ, ਅਤੇ ਇਹ ਕਿਸ ਨੂੰ ਮਿਲਦੀ ਹੈ</h3>

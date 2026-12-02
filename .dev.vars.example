@@ -19,3 +19,10 @@ RESEND_API_KEY=
 # and returns a 503 instead. Set to "development" (anything other than
 # "production") so local dev keeps getting the devLink fallback.
 CF_ENV=development
+
+# Honeypot layer salt (functions/api/_honeypot.js). Used to make a one-way hash
+# of a trapped client IP so the raw address is never stored. It is a Worker
+# secret in production (wrangler secret put HONEYPOT_SALT). Leave empty for local
+# dev: the honeypot then records and blocks nothing, and decoy paths still answer
+# a plain 404. Tests use a fixed constant, never this value.
+HONEYPOT_SALT=

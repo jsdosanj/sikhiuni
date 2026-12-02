@@ -568,3 +568,14 @@ CREATE INDEX IF NOT EXISTS idx_pending_age_checks_email ON pending_age_checks(em
 -- explicit consent for course records, stored with the sentence shown and the time.
 CREATE TABLE IF NOT EXISTS activity_prefs (user_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS course_consents (user_id TEXT NOT NULL, kind TEXT NOT NULL, target_id TEXT NOT NULL, wording TEXT NOT NULL, version TEXT NOT NULL, consented_at INTEGER NOT NULL, PRIMARY KEY (user_id, kind, target_id));
+
+-- Honeypot layer (migrations/0035_honeypot.sql): decoy-path, hidden-field and
+-- canary trap hits, and the short temporary blocks they produce. ip_hash is a
+-- salted one-way hash of the client IP, never the address itself; events are
+-- purged after 14 days (functions/api/_purge.js). No user_id: these rows are not
+-- tied to an account.
+CREATE TABLE IF NOT EXISTS honeypot_events (id TEXT PRIMARY KEY, ip_hash TEXT NOT NULL, path TEXT, ua TEXT, country TEXT, severity TEXT NOT NULL, kind TEXT, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_honeypot_events_hash_ts ON honeypot_events (ip_hash, created_at);
+CREATE INDEX IF NOT EXISTS idx_honeypot_events_ts ON honeypot_events (created_at);
+CREATE TABLE IF NOT EXISTS honeypot_blocks (ip_hash TEXT PRIMARY KEY, until INTEGER NOT NULL, reason TEXT, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_honeypot_blocks_until ON honeypot_blocks (until);

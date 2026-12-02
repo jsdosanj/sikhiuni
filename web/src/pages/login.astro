@@ -91,6 +91,10 @@ import Base from '../layouts/Base.astro';
             <label class="block"><span class="field-label-dark">Email</span>
               <input id="reg-email" type="email" autocomplete="email" placeholder="you@example.com" data-testid="reg-email" class="mt-2 w-full rounded-[2px] border border-white/[0.34] bg-white/[0.05] px-4 py-3.5 text-base text-white placeholder:text-white/[0.55] focus:border-saffron focus:outline-none" />
             </label>
+            <!-- Honeypot: hidden from people and assistive tech; bots that fill it are dropped server-side. -->
+            <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden">
+              <label>Leave this field empty<input id="reg-website" name="website" type="text" tabindex="-1" autocomplete="off" /></label>
+            </div>
           </div>
 
           <!-- Registration step 2: the emailed code + a new password -->
@@ -311,6 +315,8 @@ import Base from '../layouts/Base.astro';
         marketing: (document.getElementById('marketing') as HTMLInputElement).checked,
         birthMonth: Number((document.getElementById('reg-birth-month') as HTMLSelectElement).value) || null,
         birthYear: Number((document.getElementById('reg-birth-year') as HTMLSelectElement).value) || null,
+        // Honeypot: always empty for a real person.
+        website: (document.getElementById('reg-website') as HTMLInputElement).value,
       };
     }
 

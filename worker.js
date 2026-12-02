@@ -3,6 +3,7 @@ import { checkRateLimit, rateLimitClient } from './functions/api/_rate-limit.js'
 import { logEvent } from './functions/api/_lib.js';
 import { pruneAudit, verifyChain } from './functions/api/_audit.js';
 import { expiredRowPurges } from './functions/api/_purge.js';
+import { decoyResponse, scanCanaries, honeypotBlocked, recordTrap, honeypotCanaryCount24h } from './functions/api/_honeypot.js';
 import { queueDueSoon, sendDigests, pruneNotifications } from './functions/api/_notify.js';
 import { getLearningUser } from './functions/api/_learning-user.js';
 import { protectedLearningPath, PRIVATE_COURSE_HEADERS } from './functions/api/_course-access.js';
@@ -56,6 +57,7 @@ import { onRequestGet as adminStatsGet } from "./functions/api/admin/stats.js";
 import { onRequestGet as adminUsersGet, onRequestPost as adminUsersPost } from "./functions/api/admin/users.js";
 import { onRequestGet as adminCourseTeachersGet, onRequestPost as adminCourseTeachersPost } from "./functions/api/admin/course-teachers.js";
 import { onRequestGet as adminEventsGet } from "./functions/api/admin/events.js";
+import { onRequestGet as adminHoneypotGet } from "./functions/api/admin/honeypot.js";
 import { onRequestGet as gradebookGet, onRequestPost as gradebookPost } from "./functions/api/gradebook.js";
 import { onRequestPost as quizPost } from "./functions/api/quiz.js";
 import { onRequestGet as courseContentGet } from "./functions/api/course-content.js";
@@ -163,6 +165,7 @@ const routes = {
   "/api/admin/users": { GET: adminUsersGet, POST: adminUsersPost },
   "/api/admin/course-teachers": { GET: adminCourseTeachersGet, POST: adminCourseTeachersPost },
   "/api/admin/events": { GET: adminEventsGet },
+  "/api/admin/honeypot": { GET: adminHoneypotGet },
   "/api/gradebook": { GET: gradebookGet, POST: gradebookPost },
   "/api/quiz": { POST: quizPost },
   "/api/course-content": { GET: courseContentGet },
@@ -426,6 +429,13 @@ async function pruneExpired(env) {
   try { result.due_soon = await queueDueSoon(env, nowMs); } catch (e) { result.due_soon = `error: ${String(e)}`; }
   try { result.digests = await sendDigests(env, nowMs); } catch (e) { result.digests = `error: ${String(e)}`; }
   try { result.notifications_pruned = await pruneNotifications(env, nowMs); } catch (e) { result.notifications_pruned = `error: ${String(e)}`; }
+  // Honeypot daily summary: one line only if there were high-severity canary hits
+  // in the last 24 hours (the owner can wire email off this later; no per-hit mail).
+  try {
+    const canaries = await honeypotCanaryCount24h(env, nowMs);
+    result.honeypot_canary_24h = canaries;
+    if (canaries > 0) console.log(`[honeypot] canary used: ${canaries}`);
+  } catch (e) { result.honeypot_canary_24h = `error: ${String(e)}`; }
   return result;
 }
 
@@ -444,6 +454,20 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
+    // Honeypot decoy paths and the robots.txt trap: answered first, before
+    // anything else, with a cheap 404 (or a fake credentials file for /.env and
+    // /wp-config.php). Never a redirect. The hit is recorded off the response
+    // path (debounced, verified bots skipped). See functions/api/_honeypot.js.
+    const decoy = decoyResponse(pathname);
+    if (decoy) {
+      const trap = recordTrap(env, request, { severity: "medium", kind: decoy.kind, path: pathname });
+      if (ctx && ctx.waitUntil) ctx.waitUntil(trap);
+      return decoy.response;
+    }
+    // Canary scan: if a planted honeypot credential appears in this request's
+    // headers, query string or (cloned) body, flag it and block the IP hash.
+    // Off the response path; never consumes the real request body.
+    scanCanaries(env, request, url, (p) => { if (ctx && ctx.waitUntil) ctx.waitUntil(p); });
     const trustedRead = (request.method === "GET" || request.method === "HEAD") &&
       (env.SIKHI_AGENT_KEYS || "").split(",").map(key => key.trim()).filter(Boolean)
         .includes(request.headers.get("x-sikhi-agent") || "");
@@ -506,6 +530,16 @@ export default {
       if (!handler) {
         return new Response(JSON.stringify({ error: "method not allowed" }), {
           status: 405, headers: { "content-type": "application/json" },
+        });
+      }
+      // Honeypot block: an IP hash with repeat trap hits (or a canary use) is
+      // refused from state-changing routes for a time. One cheap point lookup,
+      // only for non-GET/HEAD/OPTIONS and non-verified-bot requests, fails open.
+      // The answer is identical to the rate limit below so an attacker learns
+      // nothing new.
+      if (await honeypotBlocked(env, request)) {
+        return new Response(JSON.stringify({ error: "rate_limited" }), {
+          status: 429, headers: { "content-type": "application/json", "retry-after": "60" },
         });
       }
       // Rate limiting, keyed per client IP. Count-only unless RL_ENFORCE: a

@@ -9,6 +9,7 @@ Allow: /
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /account
+Disallow: /archive-admin-export/
 
 Sitemap: https://sikhiuni.com/sitemap.xml
 
@@ -36,6 +37,7 @@ Allow: /
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /account
+Disallow: /archive-admin-export/
 
 # --- AI model training: not allowed ---
 User-agent: GPTBot

@@ -157,8 +157,8 @@ describe("2. sign-in log identifiers", () => {
 });
 
 describe("3. purge of expired rows", () => {
-  it("covers the four tables and is bounded", () => {
-    expect(EXPIRED_ROW_PURGES.map(([t]) => t).sort()).toEqual(["password_reset_codes", "pending_age_checks", "pending_registrations", "used_sso_tokens"]);
+  it("covers the expired-row tables (including the honeypot tables) and is bounded", () => {
+    expect(EXPIRED_ROW_PURGES.map(([t]) => t).sort()).toEqual(["honeypot_blocks", "honeypot_events", "password_reset_codes", "pending_age_checks", "pending_registrations", "used_sso_tokens"]);
     for (const [, q] of expiredRowPurges(Date.now())) expect(q).toMatch(/LIMIT \d+\)$/);
     expect(readFileSync("worker.js", "utf8")).toContain("...expiredRowPurges(nowMs)");
     expect(readFileSync("wrangler.toml", "utf8")).toMatch(/crons = \["0 16 \* \* \*"\]/);

@@ -1,4 +1,5 @@
 import { json, getUser, newId, logEvent } from "./_lib.js";
+import { recordTrap } from "./_honeypot.js";
 
 // POST /api/contact { name, email, topic, message, website? }
 //
@@ -26,10 +27,17 @@ async function ensureTable(env) {
   ).run();
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost(context) {
+  const { request, env } = context;
   let b; try { b = await request.json(); } catch { return json({ error: "bad request" }, 400); }
-  // Honeypot: real visitors never see or fill this field. Pretend success so bots learn nothing.
-  if (b && typeof b.website === "string" && b.website.trim()) return json({ ok: true, notified: true });
+  // Honeypot: real visitors never see or fill this field. Pretend success so bots
+  // learn nothing, store and send nothing, and record a low-severity trap off the
+  // response path.
+  if (b && typeof b.website === "string" && b.website.trim()) {
+    const trap = recordTrap(env, request, { severity: "low", kind: "hidden_field", path: "/api/contact" });
+    if (context.waitUntil) context.waitUntil(trap); else trap.catch(() => {});
+    return json({ ok: true, notified: true });
+  }
 
   const name = oneLine(typeof b?.name === "string" ? b.name : "").slice(0, 120);
   const email = String(typeof b?.email === "string" ? b.email : "").trim().toLowerCase().slice(0, 200);
