@@ -491,7 +491,9 @@ export default {
         && !pathname.startsWith("/media/")
         && !pathname.startsWith("/assets/data/"))
     ) {
-      return Response.redirect(CANONICAL_ORIGIN + destPath + url.search, 301);
+      // A path alias on a dev or preview host stays on that host; only legacy hosts move.
+      const destOrigin = LEGACY_HOSTS.has(url.hostname) || url.hostname === "sikhiuni.com" ? CANONICAL_ORIGIN : url.origin;
+      return Response.redirect(destOrigin + destPath + url.search, 301);
     }
     if (pathname.startsWith("/api/")) {
       const route = routes[pathname];

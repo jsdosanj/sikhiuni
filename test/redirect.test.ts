@@ -70,6 +70,14 @@ describe("canonical-host redirect", () => {
     expect(res.headers.get("TDM-Reservation")).toBeNull();
   });
 
+  it("keeps a path alias on a dev or preview host instead of sending it to production", async () => {
+    const res = await worker.fetch(new Request("http://127.0.0.1:3302/courses?x=1"), { ASSETS: htmlAssets });
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("http://127.0.0.1:3302/catalog?x=1");
+    const www = await worker.fetch(new Request("https://www.sikhiuni.com/courses"), { ASSETS: htmlAssets });
+    expect(www.headers.get("location")).toBe("https://sikhiuni.com/catalog");
+  });
+
   it("serves /contact in place (the Contact us page), while other path aliases still redirect", async () => {
     const res = await worker.fetch(new Request("https://sikhiuni.com/contact"), { ASSETS: htmlAssets });
     expect(res.status).toBe(200);

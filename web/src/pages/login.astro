@@ -69,14 +69,7 @@ import Base from '../layouts/Base.astro';
 
           <!-- Registration step 1: username + email -->
           <div id="reg-step-1" class="hidden space-y-5">
-            <label class="block"><span class="field-label-dark">Username</span>
-              <input id="reg-username" type="text" autocomplete="username" placeholder="e.g. harjit" maxlength="20" data-testid="reg-username" class="mt-2 w-full rounded-[2px] border border-white/[0.34] bg-white/[0.05] px-4 py-3.5 text-base text-white placeholder:text-white/[0.55] focus:border-saffron focus:outline-none" />
-              <span id="reg-username-note" class="mt-1 block font-sans text-sm text-white/[0.5]">Lowercase letters, numbers, _ or - . Up to 20 characters.</span>
-            </label>
-            <label class="block"><span class="field-label-dark">Email</span>
-              <input id="reg-email" type="email" autocomplete="email" placeholder="you@example.com" data-testid="reg-email" class="mt-2 w-full rounded-[2px] border border-white/[0.34] bg-white/[0.05] px-4 py-3.5 text-base text-white placeholder:text-white/[0.55] focus:border-saffron focus:outline-none" />
-            </label>
-            <!-- Neutral age screen: no hint of the minimum age (checked server-side; never stored). -->
+            <!-- Neutral age screen, asked first: no hint of the minimum age (checked server-side; never stored). -->
             <fieldset><legend class="field-label-dark">Date of birth</legend>
               <div class="mt-2 flex gap-3">
                 <label class="sr-only" for="reg-birth-month">Birth month</label>
@@ -91,6 +84,13 @@ import Base from '../layouts/Base.astro';
                 </select>
               </div>
             </fieldset>
+            <label class="block"><span class="field-label-dark">Username</span>
+              <input id="reg-username" type="text" autocomplete="username" placeholder="e.g. harjit" maxlength="20" data-testid="reg-username" class="mt-2 w-full rounded-[2px] border border-white/[0.34] bg-white/[0.05] px-4 py-3.5 text-base text-white placeholder:text-white/[0.55] focus:border-saffron focus:outline-none" />
+              <span id="reg-username-note" class="mt-1 block font-sans text-sm text-white/[0.5]">Lowercase letters, numbers, _ or - . Up to 20 characters.</span>
+            </label>
+            <label class="block"><span class="field-label-dark">Email</span>
+              <input id="reg-email" type="email" autocomplete="email" placeholder="you@example.com" data-testid="reg-email" class="mt-2 w-full rounded-[2px] border border-white/[0.34] bg-white/[0.05] px-4 py-3.5 text-base text-white placeholder:text-white/[0.55] focus:border-saffron focus:outline-none" />
+            </label>
           </div>
 
           <!-- Registration step 2: the emailed code + a new password -->
@@ -144,7 +144,7 @@ import Base from '../layouts/Base.astro';
         </form>
 
         <!-- Shown beside the button that creates an account (sign-up and the age step). -->
-        <p id="signup-legal" class="mt-4 hidden text-center font-sans text-sm text-white/[0.72]">Before you create an account, please read our <a href="/legal#terms" class="underline underline-offset-2">Terms of Service</a> and <a href="/legal#privacy" class="underline underline-offset-2">Privacy Policy</a>.</p>
+        <p id="signup-legal" class="mt-4 hidden text-center font-sans text-sm text-white/[0.72]">Before you create an account, please read our <a href="/legal#terms" class="text-white underline underline-offset-2">Terms of Service</a> and <a href="/legal#privacy" class="text-white underline underline-offset-2">Privacy Policy</a>.</p>
 
         <div id="out" class="mt-4"></div>
 
@@ -153,7 +153,7 @@ import Base from '../layouts/Base.astro';
              (functions/_email-templates.js). Same mono micro-type as the
              footer links above it. -->
         <p class="mt-8 text-center font-mono text-[11px] tracking-[0.08em] text-white/[0.62]">
-          Powered by <a href="https://sikhi.io" class="underline underline-offset-2">sikhi.io</a>
+          Powered by <a href="https://sikhi.io" class="text-white underline underline-offset-2">sikhi.io</a>
         </p>
       </div>
     </div>
@@ -170,10 +170,10 @@ import Base from '../layouts/Base.astro';
     if (sharedLogin) sharedLogin.href = courseSsoHref(params.get('next'));
     const e = params.get('error');
     const errEl = document.getElementById('err')!;
-    if (e) errEl.innerHTML = `<div class="rounded-[2px] border-l-4 border-saffron bg-surface p-3 font-sans text-sm"><strong>${esc(e)}</strong></div>`;
+    if (e) errEl.innerHTML = `<div class="rounded-[2px] border-l-4 border-saffron bg-surface p-3 font-sans text-sm text-ink"><strong>${esc(e)}</strong></div>`;
     const out = document.getElementById('out')!;
 
-    const notice = (html: string) => { out.innerHTML = `<div class="rounded-[2px] border-l-4 border-saffron bg-surface p-3 font-sans text-sm">${html}</div>`; };
+    const notice = (html: string) => { out.innerHTML = `<div class="rounded-[2px] border-l-4 border-saffron bg-surface p-3 font-sans text-sm text-ink">${html}</div>`; };
     const problem = (msg: string) => notice(`<strong>${esc(msg)}</strong>`);
     const clearOut = () => { out.innerHTML = ''; };
 

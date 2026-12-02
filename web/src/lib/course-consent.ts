@@ -22,7 +22,7 @@ export function askEnrolmentConsent(): Promise<boolean> {
       <p class="mt-3 font-sans text-xs text-muted">You can withdraw at any time by leaving the course, here or on your Profile page. <a class="underline" href="/legal#religious-belief">How we use this</a>.</p>
       <div class="mt-5 flex justify-end gap-2">
         <button type="button" id="su-consent-cancel" class="btn">Cancel</button>
-        <button type="button" id="su-consent-ok" class="btn btn-primary" disabled>Continue</button>
+        <button type="button" id="su-consent-ok" class="btn btn-primary disabled:cursor-not-allowed disabled:border-line disabled:bg-paper disabled:text-muted disabled:hover:brightness-100" disabled>Continue</button>
       </div>
     </div>`;
     (ov.querySelector('#su-consent-text') as HTMLElement).textContent = ENROLMENT_CONSENT_TEXT;
