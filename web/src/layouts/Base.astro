@@ -148,6 +148,15 @@ const canon = canonical || SITE + (cleanPath === '' ? '/' : cleanPath);
   <main id="main" data-autotranslate={autoTranslateEff ? '1' : '0'}>
     <slot />
   </main>
+  <!-- Machine-translation note: shown on every page whenever a language other
+       than English is active (see updateMtNote in lib/machine-translation).
+       Outside <main> and marked data-no-i18n so it is never itself machine
+       translated; it uses the dictionary's mt.note / mt.switch when present,
+       English otherwise. -->
+  <div id="su-mt-note" role="note" data-no-i18n translate="no" hidden class="su-mt-note print:hidden">
+    <span data-mt-text>This page was translated by machine and may contain errors.</span>
+    <button type="button" data-mt-english>Switch to English for the original.</button>
+  </div>
   <Footer />
 
   <InstallPrompt />
@@ -206,6 +215,7 @@ const canon = canonical || SITE + (cleanPath === '' ? '/' : cleanPath);
     if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   </script>
   <script>
+    import { collectTranslatable, updateMtNote } from '../lib/machine-translation';
     // Lightweight UI i18n: swaps text/placeholders of [data-i18n*] elements from a
     // per-language dictionary in /assets/i18n/<lang>.json. English is the in-markup
     // source (no fetch). Gurbani/Gurmukhi content is never tagged, so it's preserved.
@@ -255,33 +265,24 @@ const canon = canonical || SITE + (cleanPath === '' ? '/' : cleanPath);
           const kp = el.getAttribute('data-i18n-ph'); if (kp) el.setAttribute('placeholder', d[kp] != null ? d[kp] : o.ph);
           const ka = el.getAttribute('data-i18n-aria'); if (ka) el.setAttribute('aria-label', d[ka] != null ? d[ka] : o.aria);
         });
+        updateMtNote(document.getElementById('su-mt-note'), lang, d);
         autoApply(lang);
       }
 
       // ── Auto-translate: machine-translate the rest of the page UI via /api/translate.
-      // Captures only English (Latin-script) text in <main>; native scripts (Gurmukhi,
-      // Devanagari, Arabic, CJK…) and .gur/[lang=pa]/[data-i18n]/[data-no-i18n] are skipped,
-      // so Gurbani and course titles are never sent for translation. Opt out per page with
-      // <main data-autotranslate="0">. Results are cached per language in localStorage.
+      // Captures only English (Latin-script) text in <main>. Skipped (lib/machine-translation):
+      // native scripts (Gurmukhi, Devanagari, Arabic, CJK…); anything inside .gur, [lang=pa],
+      // blockquote, q, .shabad, [translate=no], [data-i18n] or [data-no-i18n]; and English in a
+      // line that holds Gurmukhi or sits next to a Gurmukhi line (a verse's translation). So
+      // Gurbani is never sent for machine translation. Opt out per page with
+      // <main data-autotranslate="0"> (course, certificate, verify and Institute pages do).
+      // Results are cached per language in localStorage.
       const main = document.getElementById('main');
       const autoOn = !!main && main.getAttribute('data-autotranslate') !== '0';
-      const NATIVE = /[؀-ۿऀ-ॿঀ-৿਀-੿଀-୿஀-௿ఀ-౿ಀ-೿ഀ-ൿ฀-๿぀-ヿ一-鿿가-힯]/;
       const reg = []; let captured = false;
       function capture() {
         if (captured || !main) return; captured = true;
-        const w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, {
-          acceptNode(n) {
-            const t = n.nodeValue;
-            if (!t || !/[A-Za-z]/.test(t) || NATIVE.test(t)) return NodeFilter.FILTER_REJECT;
-            let el = n.parentElement;
-            while (el && el !== main.parentElement) {
-              if (el.matches && el.matches('.gur,[lang="pa"],script,style,code,pre,[data-i18n],[data-no-i18n]')) return NodeFilter.FILTER_REJECT;
-              el = el.parentElement;
-            }
-            return NodeFilter.FILTER_ACCEPT;
-          },
-        });
-        let n; while ((n = w.nextNode())) reg.push({ node: n, en: n.nodeValue });
+        collectTranslatable(main).forEach((n) => reg.push({ node: n, en: n.nodeValue }));
       }
       const cacheKey = (lang) => 'su_v1_i18n_v2_' + lang;
       const loadCache = (lang) => { try { return JSON.parse(localStorage.getItem(cacheKey(lang)) || '{}'); } catch (e) { return {}; } };
@@ -310,6 +311,12 @@ const canon = canonical || SITE + (cleanPath === '' ? '/' : cleanPath);
       // For markup rendered by page scripts AFTER the first apply() (dashboard, certificate card,
       // verify result): re-run the current language over the new [data-i18n] nodes.
       window.suReapply = () => apply(curLang);
+      const mtEnglish = document.querySelector('#su-mt-note [data-mt-english]');
+      if (mtEnglish) mtEnglish.addEventListener('click', () => {
+        try { localStorage.setItem('su_v1_lang', 'en'); } catch (e) {}
+        document.querySelectorAll('[data-lang-switch]').forEach((s) => { s.value = 'en'; });
+        apply('en');
+      });
       let lang = 'en';
       try { lang = localStorage.getItem('su_v1_lang') || 'en'; } catch (e) {}
       const switches = document.querySelectorAll('[data-lang-switch]');
@@ -326,6 +333,13 @@ const canon = canonical || SITE + (cleanPath === '' ? '/' : cleanPath);
     })();
   </script>
   <style is:global>
+    /* Machine-translation note: pinned just under the fixed nav so it stays
+       visible while a translated view is showing. Navy and gold for contrast. */
+    .su-mt-note { position: fixed; z-index: 39; top: calc(65px + env(safe-area-inset-top) + 6px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(92vw, 44rem); display: flex; flex-wrap: wrap; gap: .2rem .5rem; align-items: baseline; justify-content: center; text-align: center; padding: .35rem .9rem; border-radius: 999px; background: #10264a; color: #fff; font: 500 12.5px/1.45 Inter, system-ui, sans-serif; box-shadow: 0 6px 18px -8px rgba(0,0,0,.55); }
+    .su-mt-note[hidden] { display: none; }
+    .su-mt-note button { font: inherit; color: #f4b21a; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
+    .su-mt-note button:focus-visible { outline: 2px solid #f4b21a; outline-offset: 2px; }
+    body.hc .su-mt-note { background: #000 !important; border: 1px solid #fff; }
     body.hc { background: #000; color: #fff; }
     body.hc .card, body.hc .card-lift, body.hc .bg-surface, body.hc .bg-paper, body.hc nav, body.hc footer { background: #000 !important; color: #fff !important; border-color: #fff !important; }
     /* High contrast defeats glass entirely: solid black, no blur, white borders. */

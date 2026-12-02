@@ -1,11 +1,11 @@
 ---
 import Base from '../layouts/Base.astro';
 import { SITE } from '../lib/site';
-const updated = 'November 2026';
+const updated = 'December 2026';
 ---
 <Base
   title="AI & Content-Usage Policy, Sikhi University"
-  description="How crawlers may use Sikhi University's content: search indexing and AI-answer citation are welcome; AI model training and site copying are not allowed."
+  description="How Sikhi University uses AI (machine translation of the page when you pick another language) and how crawlers may use its content: search and AI-answer citation are welcome; AI training and site copying are not."
   ambient="none"
 >
   <section class="wrap max-w-3xl py-12 sm:py-14">
@@ -14,7 +14,7 @@ const updated = 'November 2026';
       Policy
     </p>
     <h1 class="text-display-sm mt-3 text-navy">AI &amp; Content-Usage Policy</h1>
-    <p class="mt-4 max-w-[66ch] text-lg leading-[1.62] text-muted">Sikhi University is free and open, we want people (and the AI tools they use to find answers) to discover it. This page explains exactly how automated crawlers, including AI systems, may and may not use our content.</p>
+    <p class="mt-4 max-w-[66ch] text-lg leading-[1.62] text-muted">Sikhi University is free and open, we want people (and the AI tools they use to find answers) to discover it. This page explains how the site itself uses AI, and how automated crawlers, including AI systems, may and may not use our content.</p>
 
     <article class="legal mt-2">
       <p class="font-sans text-sm text-muted">Last updated: {updated}</p>
@@ -42,6 +42,16 @@ const updated = 'November 2026';
         <li><a href="/robots.txt"><code>/robots.txt</code></a>, allows search and AI-answer crawlers and disallows AI-training crawlers, by name, with a <code>Content-Signal</code> of <code>search=yes, ai-train=no</code>.</li>
         <li><a href="/ai.txt"><code>/ai.txt</code></a>, a plain-language summary of this same policy for crawlers that support the convention.</li>
         <li><a href="/.well-known/tdmrep.json"><code>/.well-known/tdmrep.json</code></a>, a text-and-data-mining reservation under the <a href="https://www.w3.org/2022/tdmrep/" target="_blank" rel="noopener">W3C TDM Reservation Protocol</a>.</li>
+      </ul>
+
+      <div class="legal-h2 rule-navy mt-10 flex items-baseline gap-3 pb-2"><span class="font-mono text-[11px] text-saffron-deep" aria-hidden="true">V</span><h2 id="our-use" class="m-0 text-[22px] font-bold leading-[1.15] tracking-[-.026em] text-navy">How this site uses AI</h2></div>
+      <!-- Keep true to the code: functions/api/translate.js, web/src/layouts/Base.astro,
+           web/src/lib/machine-translation.ts, functions/api/_quiz-keys.js. -->
+      <ul>
+        <li><strong>Machine translation of the page.</strong> When you choose a language other than English, the English text on the page is translated by machine using Cloudflare Workers AI: IndicTrans2 (AI4Bharat) for Panjabi and Hindi, and m2m100 (Meta) for the other languages. Each translated sentence is stored so it is only translated once. While a translated page is showing, a note says so, with a button to switch back to English. Machine translation can be wrong; the English is the original.</li>
+        <li><strong>Not machine translated.</strong> Course and lesson pages, certificates and the certificate check are not sent for machine translation; only their fixed labels change language. Gurbani and other Gurmukhi text is never machine translated, and neither is English printed beside a Gurmukhi line, because that is a translation of the line.</li>
+        <li><strong>Source excerpts on some courses.</strong> Where a course shows a short excerpt with an English version marked as a machine translation, that English was produced before publication and is labelled on the page.</li>
+        <li><strong>No AI marking or tutor.</strong> Quizzes are marked against fixed answer keys and assignments by teachers. There is no AI tutor or chat, and AI does not decide your grades, progress or certificates.</li>
       </ul>
 
       <div class="callout">

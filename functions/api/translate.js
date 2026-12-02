@@ -9,6 +9,16 @@ const M2M_NAMES = {
 // languages). It uses FLORES-200 script codes. m2m100 is the fallback.
 const INDIC = { pa: "pan_Guru", hi: "hin_Deva" };
 
+// Gurmukhi block. Gurbani and Gurmukhi quotations are never machine
+// translated: the page script (web/src/lib/machine-translation.ts) never sends
+// them, and this endpoint returns any text containing Gurmukhi unchanged in
+// case a caller does.
+const GURMUKHI = /[\u0A00-\u0A7F]/;
+
+function mustNotTranslate(text) {
+  return GURMUKHI.test(text);
+}
+
 async function sha(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -41,8 +51,17 @@ async function translateOne(env, lang, text) {
 }
 
 // POST /api/translate { lang, texts: [..] } -> { translations: [..] }
-// Machine-translates UI strings (English -> lang), cached in KV so each unique
-// string is only translated once. Course content is NOT translated (English-only).
+// Machine-translates English page text (English -> lang) for the language
+// picker, cached in KV so each unique string is only translated once.
+//
+// What reaches this endpoint (web/src/layouts/Base.astro): English text inside
+// <main> on pages that have not opted out. Interface labels AND page prose are
+// sent, not only UI strings. Course pages (/course/[id]), certificates, verify,
+// 404 and Institute pages opt out (autoTranslate={false} / institute), so
+// lesson content is not machine translated. Course titles and summaries shown
+// on other pages can be, unless the page marks them data-no-i18n. Whenever a
+// non-English language is active the layout shows a note that the page was
+// translated by machine. Text containing Gurmukhi is never translated.
 export async function onRequestPost({ request, env }) {
   const { body: b, error } = await parseBody(request);
   if (error) return error;
@@ -65,6 +84,8 @@ export async function onRequestPost({ request, env }) {
     // Hardening: an over-long string skips translation entirely (cache + AI)
     // and is returned as-is, so a huge/abusive payload can't burn AI budget.
     if (text.length > MAX_TEXT_LEN) return text;
+    // Never machine-translate Gurmukhi (Gurbani quotations); return as sent.
+    if (mustNotTranslate(text)) return text;
     const key = lang + tag + ":" + (await sha(text));
     if (env.TRANSLATIONS) {
       try { const hit = await env.TRANSLATIONS.get(key); if (hit != null) return hit; } catch (e) {}

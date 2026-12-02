@@ -113,7 +113,7 @@ const isActive = (m: string) => path === m || path.startsWith(m + '/') || (m !==
           <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
         </svg>
       </button>
-      <select data-lang-switch aria-label="Language" data-i18n-aria="lang.label" class="shrink-0 rounded-full bg-white/10 px-2 py-1.5 font-sans text-xs text-white outline-none ring-1 ring-white/20 hover:bg-white/20 [&>option]:text-black">
+      <select data-lang-switch aria-label="Language" data-i18n-aria="lang.label" title="Languages other than English are translated by machine" class="shrink-0 rounded-full bg-white/10 px-2 py-1.5 font-sans text-xs text-white outline-none ring-1 ring-white/20 hover:bg-white/20 [&>option]:text-black">
         {LANG_OPTS.map(([v, l]) => (<option value={v} lang={v}>{l}</option>))}
       </select>
       <button id="theme-toggle" type="button" aria-label="Toggle light or dark theme" title="Toggle light/dark"
@@ -191,7 +191,7 @@ const isActive = (m: string) => path === m || path.startsWith(m + '/') || (m !==
       <a href="/cohorts" data-i18n="nav.cohorts" class={`su-nav-link text-xs py-1.5 pl-2 border-l-2 transition ${isActive('/cohorts') ? 'border-saffron text-white' : 'border-transparent text-white/80'}`}>Cohorts</a>
       <div class="mt-2 flex items-center gap-x-3 px-2">
         <button id="theme-toggle-mobile" type="button" aria-label="Toggle theme" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/90 hover:bg-white/10 transition"><span data-theme-icon-mobile><Icon name="moon" class="h-5 w-5" /></span></button>
-        <select data-lang-switch aria-label="Language" data-i18n-aria="lang.label" class="rounded-full bg-white/10 px-2 py-1.5 font-sans text-xs text-white outline-none ring-1 ring-white/20 focus-visible:ring-2 focus-visible:ring-saffron [&>option]:text-black">
+        <select data-lang-switch aria-label="Language" data-i18n-aria="lang.label" title="Languages other than English are translated by machine" class="rounded-full bg-white/10 px-2 py-1.5 font-sans text-xs text-white outline-none ring-1 ring-white/20 focus-visible:ring-2 focus-visible:ring-saffron [&>option]:text-black">
           {LANG_OPTS.map(([v, l]) => (<option value={v} lang={v}>{l}</option>))}
         </select>
         <a id="nav-auth-mobile" href="/login" data-i18n="nav.signin" class="rounded-full bg-saffron px-4 py-1.5 font-sans text-sm font-semibold text-[#2a1c06]">Sign in</a>
