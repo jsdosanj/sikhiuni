@@ -1,0 +1,9 @@
+# Security contact for Sikhi University (sikhiuni.com), a sister site of Sikhi.io (RFC 9116).
+# How to report, and what we will do: https://www.sikhi.io/security
+# Renew Expires before it passes. test/security-txt.test.ts
+# fails when fewer than 30 days remain.
+Contact: mailto:akaal@sikhi.io
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://sikhiuni.com/.well-known/security.txt
+Policy: https://www.sikhi.io/security
