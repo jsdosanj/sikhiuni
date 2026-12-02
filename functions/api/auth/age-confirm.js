@@ -77,7 +77,7 @@ export async function onRequestPost(context) {
       }
       if (!user) {
         user = { id, role };
-        await logEvent(env, user, "user_created", pending.email, source);
+        await logEvent(env, user, "user_created", user.id, source, { subject: user.id, targetType: "account" });
         if (role === "admin") await logEvent(env, user, "admin_granted", id, "ADMIN_EMAILS via sso", { subject: id, targetType: "user", after: "admin" });
         if (pending.source === "sso") sendWelcomeEmail(context, pending.email, pending.name || null);
       }
@@ -88,7 +88,7 @@ export async function onRequestPost(context) {
   const mfaRequired = await sessionNeedsMfa(env, request, user.id);
   await env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at, mfa_ok) VALUES (?,?,?,?)")
     .bind(sid, user.id, now + 30 * 24 * 60 * 60 * 1000, mfaRequired ? 0 : 1).run();
-  await logEvent(env, user, "login", pending.email, source);
+  await logEvent(env, user, "login", user.id, source, { subject: user.id, targetType: "account" });
 
   const headers = new Headers({ "content-type": "application/json" });
   headers.append("Set-Cookie", sessionCookie(sid, 30 * 24 * 60 * 60));

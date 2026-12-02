@@ -129,11 +129,17 @@ describe("English copy rules (UK English, plain punctuation, no compliance claim
 });
 
 describe("facts in the notice match the code", () => {
-  it("the activity timer sends at most 120 seconds at a time, as the notice says", () => {
+  it("the activity timer: at most 120 seconds a beat, a real switch and a delete button, as the notice says", () => {
     const heartbeat = readFileSync("functions/api/activity/heartbeat.js", "utf8");
     expect(heartbeat).toContain("const MAX_SECONDS_PER_REQUEST = 120;");
+    expect(heartbeat).toContain("activityTimerOn(env, user.id)");
+    expect(readFileSync("functions/api/activity/_prefs.js", "utf8")).toContain("export const ACTIVITY_TIMER_DEFAULT = true;");
     expect(english).toContain("(at most 120 at a time)");
-    expect(english).toContain("There is not yet a setting to switch it off while you are signed in.");
+    expect(english).toContain("You can switch it off at any time under Activity timer on your Profile page");
+    expect(english).toContain("a button to delete your stored activity history");
+    expect(english).not.toContain("There is not yet a setting to switch it off");
+    expect(panjabi).toContain("ਤੁਸੀਂ ਕਿਸੇ ਵੀ ਵੇਲੇ ਆਪਣੇ ਪ੍ਰੋਫ਼ਾਈਲ ਸਫ਼ੇ ਦੇ \"Activity timer\" ਹਿੱਸੇ ਵਿੱਚ ਇਸ ਨੂੰ ਬੰਦ ਕਰ ਸਕਦੇ ਹੋ");
+    expect(readFileSync("web/src/pages/dashboard.astro", "utf8")).toContain("Delete my activity history");
   });
   it("audit retention periods (90 days network details, 180 days learning, 2 years) match _audit.js", () => {
     const audit = readFileSync("functions/api/_audit.js", "utf8");
@@ -142,10 +148,35 @@ describe("facts in the notice match the code", () => {
     expect(audit).toContain("now - 730 * DAY");
     expect(english).toContain("IP address, country and device details are erased after 90 days. Learning entries are deleted after 180 days and all other entries after 2 years.");
   });
-  it("discloses that sign-in log entries keep the email address or username entered", () => {
+  it("sign-in log entries keep an account id or a keyed hash, and deletion redacts, as the notice says", () => {
     const login = readFileSync("functions/api/auth/login.js", "utf8");
-    expect(login).toMatch(/logEvent\(env, \{ id: u\.id, role: u\.role \}, "login", identifier/);
-    expect(english).toContain("also record the email address or username that was entered");
+    expect(login).toContain('const ref = u ? u.id : await identifierRef(env, identifier);');
+    expect(login).toMatch(/logEvent\(env, \{ id: u\.id, role: u\.role \}, "login", u\.id/);
+    expect(readFileSync("functions/api/account/delete.js", "utf8")).toContain("redactIdentifiers(env.DB, env,");
+    expect(english).toContain("they record a keyed one-way hash of it instead, never the email address or username itself");
+    expect(english).toContain("we remove from the log every email address or username you typed");
+    expect(english).not.toContain("also record the email address or username that was entered");
+    expect(panjabi).toContain("ਈਮੇਲ ਪਤਾ ਜਾਂ ਯੂਜ਼ਰਨੇਮ ਆਪ ਕਦੇ ਨਹੀਂ");
+  });
+  it("course records rely on explicit consent, with the stored sentence quoted in both languages", async () => {
+    const { ENROLMENT_CONSENT_TEXT } = await import("../functions/api/_course-consent.js");
+    expect(english).toContain(`"${ENROLMENT_CONSENT_TEXT}"`);
+    expect(panjabi).toContain(`"${ENROLMENT_CONSENT_TEXT}"`);
+    expect(english).toContain("Legal basis: your explicit consent, given when you enrol");
+    expect(english).not.toContain("We do not currently ask for a separate consent before you enrol.");
+    expect(english).toContain("You can withdraw your consent at any time by leaving the course");
+    expect(panjabi).toContain("ਤੁਸੀਂ ਕਿਸੇ ਵੀ ਵੇਲੇ ਕੋਰਸ ਛੱਡ ਕੇ ਆਪਣੀ ਸਹਿਮਤੀ ਵਾਪਸ ਲੈ ਸਕਦੇ ਹੋ");
+  });
+  it("reviewers are described as reaching only files of drafts in review", () => {
+    expect(readFileSync("functions/api/_asset-access.js", "utf8")).toContain('REVIEWABLE_DRAFT_STATUSES = ["submitted", "in_review"]');
+    expect(english).toContain("can open the files attached to a course draft while it is in review. They cannot open assignment files or other uploads.");
+    expect(english).not.toContain("including assignment files.</li>");
+  });
+  it("expired sign-up, reset and age-step rows are described as purged daily, matching _purge.js", () => {
+    const purge = readFileSync("functions/api/_purge.js", "utf8");
+    for (const t of ["pending_registrations", "password_reset_codes", "pending_age_checks", "used_sso_tokens"]) expect(purge).toContain(`"${t}"`);
+    expect(english).toContain("which is deleted by a daily clean-up once it has expired");
+    expect(english).not.toContain("it is not yet removed automatically");
   });
   it("notification retention (90 days read, 180 days all) matches _notify.js", () => {
     const notify = readFileSync("functions/api/_notify.js", "utf8");

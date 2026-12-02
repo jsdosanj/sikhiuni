@@ -105,7 +105,7 @@ const links = [['path','My path','/dashboard'],['studio','Study studio','/dashbo
     const passed = (id) => !!get('passed_' + id, false);
     function progress(c) { if (!c.nLessons) return 0; const d = get('done_' + c.id, {}); let n = 0; for (const k in d) if (d[k]) n++; return Math.round((n / c.nLessons) * 100); }
     // Real, server-backed streak (real mouse/keyboard/scroll/touch engagement
-    // time, tracked by /scripts/activity-tracker.js and persisted via
+    // time, tracked by lib/activity-tracker.ts and persisted via
     // /api/activity/*), set by the Promise.all below once that fetch
     // resolves. `activityStats` stays null until then; the old localStorage-
     // derived calculation is kept ONLY as the fallback for that brief window
@@ -258,6 +258,21 @@ const links = [['path','My path','/dashboard'],['studio','Study studio','/dashbo
             <p class="mt-1 font-sans text-sm text-muted">Let a parent, guardian or mentor see your progress (read-only), or follow a learner who gave you a code.</p>
             <a class="btn mt-4" href="/observers">Manage observers</a>
           </div>
+          <div class="mt-10 max-w-xl border-t border-line pt-6" id="pf-activity">
+            <h2 class="text-xl font-bold">Activity timer</h2>
+            <p class="mt-1 font-sans text-sm text-muted">While you are signed in, the site counts how many seconds a day you actively use it, for your study streak. It stores one total per day, nothing about which pages you read.</p>
+            <label class="mt-4 flex items-start gap-2.5 rounded-xl border border-line bg-paper px-4 py-3">
+              <input id="pf-activity-on" type="checkbox" ${user && user.activityTimer === false ? '' : 'checked'} class="mt-0.5" />
+              <span class="font-sans text-sm">Count my daily activity</span>
+            </label>
+            <div class="mt-3 flex flex-wrap gap-3"><button id="pf-activity-delete" class="btn">Delete my activity history</button></div>
+            <p id="pf-activity-msg" class="mt-2 font-sans text-sm text-muted" role="status"></p>
+          </div>
+          <div class="mt-10 max-w-xl border-t border-line pt-6" id="pf-records">
+            <h2 class="text-xl font-bold">Course records</h2>
+            <p class="mt-1 font-sans text-sm text-muted">When you enrol, you agree that we keep a record of the course and your progress, which can show your religious beliefs. Leaving a course withdraws that agreement and deletes your enrolment, lesson progress and course test result for it. Coursework you handed in and certificates stay unless you ask us to delete them.</p>
+            <ul id="pf-records-list" class="mt-4 space-y-2 font-sans text-sm"><li class="text-muted">Loading…</li></ul>
+          </div>
           <div class="mt-10 max-w-xl border-t border-line pt-6">
             <h2 class="text-xl font-bold">Your data</h2>
             <p class="mt-1 font-sans text-sm text-muted">Download everything we hold for your account, or permanently delete it.</p>
@@ -275,6 +290,42 @@ const links = [['path','My path','/dashboard'],['studio','Study studio','/dashbo
             </div>
           </div>`;
         document.getElementById('pf-export').addEventListener('click', () => { window.location.href = '/api/account/export'; });
+        // Activity timer switch and history delete (functions/api/activity/settings.js).
+        (function () {
+          const box = document.getElementById('pf-activity-on'); const del = document.getElementById('pf-activity-delete'); const msg = document.getElementById('pf-activity-msg');
+          if (!box || !del || !msg) return;
+          box.addEventListener('change', () => {
+            const enabled = box.checked; box.disabled = true;
+            api('/api/activity/settings', { method: 'POST', body: JSON.stringify({ enabled }) }).then((res) => {
+              box.disabled = false;
+              if (!res || res.error) { box.checked = !enabled; msg.textContent = 'Could not save that. Please try again.'; return; }
+              if (user) user.activityTimer = enabled;
+              window.dispatchEvent(new CustomEvent('su:activity-timer', { detail: enabled }));
+              msg.textContent = enabled ? 'The activity timer is on.' : 'The activity timer is off. Nothing more will be recorded.';
+            });
+          });
+          del.addEventListener('click', () => {
+            del.disabled = true;
+            api('/api/activity/settings', { method: 'POST', body: JSON.stringify({ action: 'delete' }) }).then((res) => {
+              del.disabled = false;
+              msg.textContent = res && res.ok ? 'Your activity history has been deleted.' : 'Could not delete it. Please try again.';
+            });
+          });
+        })();
+        // Course records: each enrolment and the consent behind it; leaving withdraws it.
+        (function drawRecords() {
+          const list = document.getElementById('pf-records-list'); if (!list) return;
+          api('/api/enrollments').then((res) => {
+            const rows = (res && res.enrollments) || [];
+            if (!rows.length) { list.innerHTML = '<li class="text-muted">You are not enrolled in any course or programme.</li>'; return; }
+            const titleOf = (e) => { try { const pool = e.kind === 'program' ? (data && data.programs) : (data && data.courses); const c = (pool || []).find((x) => x.id === e.target_id); return (c && (c.title || c.name)) || e.target_id; } catch { return e.target_id; } };
+            list.innerHTML = rows.map((e) => `<li class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-paper px-4 py-2"><span>${esc(titleOf(e))}<span class="block text-xs text-muted">${e.consent_at ? 'You agreed on ' + esc(new Date(e.consent_at).toLocaleDateString()) : 'Enrolled before consent was asked'}</span></span><button class="btn" data-leave-kind="${esc(e.kind)}" data-leave-id="${esc(e.target_id)}">Leave and withdraw</button></li>`).join('');
+            list.querySelectorAll('[data-leave-id]').forEach((b) => b.addEventListener('click', () => {
+              b.disabled = true;
+              api('/api/enrollments', { method: 'POST', body: JSON.stringify({ kind: b.dataset.leaveKind, targetId: b.dataset.leaveId, action: 'unenroll', deleteRecords: true }) }).then(() => drawRecords());
+            }));
+          });
+        })();
         // ── Security: optional MFA for every role (plan Part B) ──────────────
         function drawMfa() {
           const box = document.getElementById('sec-mfa'); if (!box) return;

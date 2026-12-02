@@ -1,16 +1,20 @@
 import { verifyFamilyCredentials, familyErrorMessage } from '../../familyCredentials.js';
+import { identifierRef } from "../_audit.js";
 import { isAgeBlocked, startAgeCheck, hasAgeConfirmation, AGE_CHECK_EXISTING_ACCOUNTS, UNDER_AGE_MESSAGE } from './_age.js';
 import { newId, sessionCookie, logEvent, json } from "../_lib.js";
 import { sessionNeedsMfa } from "./_trusted-device.js";
 
 import { verifyPassword, DUMMY_HASH } from "../../_password.js";
 
-// 10+ failed sign-ins for one identifier within 15 minutes -> one team alert (throttled in sendAuditAlert's caller).
-async function alertOnLoginBurst(env, identifier, subject) {
+// 10+ failed sign-ins for one account (or one typed identifier with no account)
+// within 15 minutes -> one team alert (throttled in sendAuditAlert's caller).
+// `ref` is what login_failed stored as its target: the account id, or the keyed
+// hash of the typed email/username (never the typed text, 2 December 2026).
+async function alertOnLoginBurst(env, ref, subject) {
   try {
     const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE action='login_failed' AND target=? AND ts > ?")
-      .bind(identifier, Date.now() - 15 * 60 * 1000).first();
-    if (r && r.n === 10) await logEvent(env, null, "login_failed_burst", identifier, "10 failed sign-ins in 15 minutes", { outcome: "fail", subject, targetType: "account" });
+      .bind(ref, Date.now() - 15 * 60 * 1000).first();
+    if (r && r.n === 10) await logEvent(env, null, "login_failed_burst", ref, "10 failed sign-ins in 15 minutes", { outcome: "fail", subject, targetType: "account" });
   } catch { /* best effort */ }
 }
 
@@ -51,8 +55,9 @@ export async function onRequestPost({ request, env }) {
     const proof = await verifyFamilyCredentials(env, 'sikhiuni.com', identifier, password, verifyPassword, u?.email || null);
     if (!proof.ok) {
       // Audit the failure (never the password). subject = the account, if one exists.
-      await logEvent(env, null, "login_failed", identifier, proof.error || "bad_credentials", { outcome: "fail", subject: u ? u.id : null, targetType: "account" });
-      await alertOnLoginBurst(env, identifier, u ? u.id : null);
+      const ref = u ? u.id : await identifierRef(env, identifier);
+      await logEvent(env, null, "login_failed", ref, proof.error || "bad_credentials", { outcome: "fail", subject: u ? u.id : null, targetType: "account" });
+      await alertOnLoginBurst(env, ref, u ? u.id : null);
       return json({ error: familyErrorMessage(proof), code: proof.error }, proof.error === 'family_unavailable' ? 503 : 401);
     }
     via = 'family';
@@ -76,7 +81,7 @@ export async function onRequestPost({ request, env }) {
   const mfaEnrolled = await sessionNeedsMfa(env, request, u.id);
   await env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at, mfa_ok) VALUES (?,?,?,?)")
     .bind(sid, u.id, expires, mfaEnrolled ? 0 : 1).run();
-  await logEvent(env, { id: u.id, role: u.role }, "login", identifier, "password");
+  await logEvent(env, { id: u.id, role: u.role }, "login", u.id, via, { subject: u.id, targetType: "account" });
 
   return json({ ok: true, mfaRequired: mfaEnrolled }, 200, { "Set-Cookie": sessionCookie(sid, 30 * 24 * 60 * 60) });
 }

@@ -11,11 +11,22 @@ import { hasFlag, isCourseTeacher } from "./_lib.js";
 // re-tags a draft's media from 'draft:<id>' to 'course:<courseId>' at the
 // moment it confirms the import PR has actually merged, so nothing gets
 // enrolled-student access before the course is truly live.
+/** Draft statuses that mean "in front of the review board" (review/queue.js). */
+export const REVIEWABLE_DRAFT_STATUSES = ["submitted", "in_review"];
+
 export async function canAccessAsset(env, user, media) {
   if (!user) return false;
   if (user.id === media.owner_id) return true;
   if (user.role === "admin") return true;
-  if (await hasFlag(env, user.id, "reviewer")) return true;
+  // Review-board members (2 December 2026): only files attached to a course draft
+  // that is in review. Never assignment submissions, profile photos or anything else,
+  // which stay with the owner, the course's teachers and admins as below.
+  if (media.context && media.context.startsWith("draft:") && (await hasFlag(env, user.id, "reviewer"))) {
+    try {
+      const d = await env.DB.prepare("SELECT status FROM course_drafts WHERE id=?").bind(media.context.slice("draft:".length)).first();
+      if (d && REVIEWABLE_DRAFT_STATUSES.includes(d.status)) return true;
+    } catch (e) { /* course_drafts table doesn't exist yet */ }
+  }
 
   if (media.context && media.context.startsWith("assignment:")) {
     // Only the submitting student (owner, already covered above) and the

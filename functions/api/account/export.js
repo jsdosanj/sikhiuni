@@ -80,6 +80,8 @@ export async function onRequestGet({ request, env }) {
     trusted_devices: await all("SELECT created_at, expires_at, last_used_at, ua FROM mfa_trusted_devices WHERE user_id=?", user.id),
     // Audit S6 (2026-12-02): tables the export used to miss.
     daily_activity: await all("SELECT day, active_seconds FROM daily_activity WHERE user_id=?", user.id),
+    activity_timer: await all("SELECT enabled, updated_at FROM activity_prefs WHERE user_id=?", user.id),
+    course_consents: await all("SELECT kind, target_id, wording, version, consented_at FROM course_consents WHERE user_id=?", user.id),
     age_confirmation: await all("SELECT floor, confirmed_at FROM age_confirmations WHERE user_id=?", user.id),
     announcements_written: await all("SELECT course_id, title, body, created_at FROM announcements WHERE author_id=?", user.id),
     cohorts_owned: await all("SELECT id, course_id, name, created_at FROM cohorts WHERE owner_id=?", user.id),

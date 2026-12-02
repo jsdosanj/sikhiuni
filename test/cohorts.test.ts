@@ -89,9 +89,15 @@ describe("POST /api/cohorts join", () => {
     const res = await call(onRequestPost, env, req({ cookie: "s", body: { action: "join", code: "ZZZZZZ" } }));
     expect(res.status).toBe(404);
   });
-  it("valid code -> joins and reports the course", async () => {
+  it("valid code without the consent tick -> 400 consent_required, nothing joined", async () => {
     const env = mockEnv({ user: LEARNER, cohortByCode: { id: "co1", course_id: "found-crs", name: "Camp A" } });
     const res = await call(onRequestPost, env, req({ cookie: "s", body: { action: "join", code: "ABCDEF" } }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("consent_required");
+  });
+  it("valid code with consent -> joins and reports the course", async () => {
+    const env = mockEnv({ user: LEARNER, cohortByCode: { id: "co1", course_id: "found-crs", name: "Camp A" } });
+    const res = await call(onRequestPost, env, req({ cookie: "s", body: { action: "join", code: "ABCDEF", consent: true } }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(true);
@@ -99,7 +105,7 @@ describe("POST /api/cohorts join", () => {
   });
   it("an existing 6-character code still works", async () => {
     const env = mockEnv({ user: LEARNER, cohortByCode: { id: "co1", course_id: "found-crs", name: "Camp A" } });
-    const res = await call(onRequestPost, env, req({ cookie: "s", body: { action: "join", code: "a1b2c3" } }));
+    const res = await call(onRequestPost, env, req({ cookie: "s", body: { action: "join", code: "a1b2c3", consent: true } }));
     expect(res.status).toBe(200);
   });
   it("each learner gets a limited number of join attempts an hour (audit S5)", async () => {

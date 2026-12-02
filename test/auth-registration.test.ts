@@ -253,16 +253,37 @@ describe("POST /api/auth/register-start", () => {
     err.mockRestore();
   });
 
-  it("409s a taken email or username, and writes nothing", async () => {
+  it("a taken email gets the same answer as a new one; the address is told by email and nothing can be completed", async () => {
     const { env, tables } = statefulEnv({ users: [{ id: "u1", email: "taken@b.com", username: "taken" }] });
-    const a = await registerStart({ request: startReq({ username: "fresh", email: "taken@b.com" }), env } as any);
-    expect(a.status).toBe(409);
-    expect(await a.json()).toMatchObject({ code: "email_taken" });
+    env.RESEND_API_KEY = "re_test";
+    const fresh = await registerStart({ request: startReq({ username: "fresh1", email: "fresh@b.com" }), env } as any);
+    const taken = await registerStart({ request: startReq({ username: "fresh2", email: "taken@b.com" }), env } as any);
+    expect(taken.status).toBe(fresh.status);
+    expect(Object.keys(await taken.json()).sort()).toEqual(Object.keys(await fresh.json()).sort());
+    expect(rsidFrom(taken)).toMatch(/\w{20,}/);
+    // The real answer goes to the address: an "already have an account" notice, never a code.
+    const toTaken = fetchMock.mock.calls.filter(([url, init]: any[]) => isResendUrl(url) && String(init?.body).includes("taken@b.com"));
+    expect(toTaken).toHaveLength(1);
+    expect(String(toTaken[0][1].body)).toMatch(/already have a Sikhi University account/);
+    expect(String(toTaken[0][1].body)).not.toMatch(/confirmation code/i);
+    // The waiting row exists (so the code step behaves as for a wrong code) but can never match.
+    const { UNUSABLE_CODE } = await import("../functions/api/auth/register-start.js");
+    expect(tables.pending_registrations.find((p) => p.email === "taken@b.com")?.code).toBe(UNUSABLE_CODE);
+    for (const guess of ["000000", UNUSABLE_CODE]) {
+      const res = await registerComplete({ request: completeReq({ code: guess, password: PW }, rsidFrom(taken)), env } as any);
+      expect(res.status).toBe(400);
+      expect((await res.json()).code).toBe("invalid_or_expired");
+    }
+    expect(tables.users).toHaveLength(1);
+  });
 
-    const b = await registerStart({ request: startReq({ username: "taken", email: "fresh@b.com" }), env } as any);
-    expect(b.status).toBe(409);
-    expect(await b.json()).toMatchObject({ code: "username_taken" });
-
+  it("409s a taken username whatever the email, and writes nothing", async () => {
+    const { env, tables } = statefulEnv({ users: [{ id: "u1", email: "taken@b.com", username: "taken" }] });
+    for (const email of ["fresh@b.com", "taken@b.com"]) {
+      const res = await registerStart({ request: startReq({ username: "taken", email }), env } as any);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: "username_taken" });
+    }
     expect(tables.pending_registrations).toHaveLength(0);
   });
 

@@ -1,4 +1,5 @@
 import { json, getUser, logEvent } from "./_lib.js";
+import { recordAllowed, CONSENT_REQUIRED } from "./_course-consent.js";
 import { checkRateLimit } from "./_rate-limit.js";
 import { QUIZ_KEYS } from "./_quiz-keys.js";
 import programsData from "../../site/assets/data/programs.json";
@@ -95,6 +96,9 @@ export async function onRequestPost({ request, env }) {
     if (missing) return json({ error: missing }, 403);
     const score = gradeStrict(prog, items);
     if (score === null) return json({ error: "answer the full exam first" }, 400);
+    // Checked before anything is logged or stored. A recorded programme result is a course record: it needs the consent given
+    // when registering for the programme (functions/api/_course-consent.js).
+    if (!(await recordAllowed(env, user.id, "program", prog.id))) return json(CONSENT_REQUIRED, 409);
     const passed = score >= PASS_MARK;
     await logEvent(env, user, "program_exam_attempted", prog.id, passed ? "score=" + score : "failed");
     if (!passed) return json({ passed: false });

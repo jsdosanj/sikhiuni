@@ -2,6 +2,7 @@ import { courseOutline } from './functions/api/_course-store.js';
 import { checkRateLimit, rateLimitClient } from './functions/api/_rate-limit.js';
 import { logEvent } from './functions/api/_lib.js';
 import { pruneAudit, verifyChain } from './functions/api/_audit.js';
+import { expiredRowPurges } from './functions/api/_purge.js';
 import { queueDueSoon, sendDigests, pruneNotifications } from './functions/api/_notify.js';
 import { getLearningUser } from './functions/api/_learning-user.js';
 import { protectedLearningPath, PRIVATE_COURSE_HEADERS } from './functions/api/_course-access.js';
@@ -13,6 +14,7 @@ import { protectedLearningPath, PRIVATE_COURSE_HEADERS } from './functions/api/_
 import { onRequestGet as meGet, onRequestPost as mePost } from "./functions/api/me.js";
 import { onRequestPost as activityHeartbeatPost } from "./functions/api/activity/heartbeat.js";
 import { onRequestGet as activityStatsGet } from "./functions/api/activity/stats.js";
+import { onRequestGet as activitySettingsGet, onRequestPost as activitySettingsPost } from "./functions/api/activity/settings.js";
 import { onRequestGet as progressGet, onRequestPost as progressPost } from "./functions/api/progress.js";
 import { onRequestPost as authRequestPost } from "./functions/api/auth/request.js";
 import { onRequestGet as authVerifyGet } from "./functions/api/auth/verify.js";
@@ -121,6 +123,7 @@ const routes = {
   "/api/me": { GET: meGet, POST: mePost },
   "/api/activity/heartbeat": { POST: activityHeartbeatPost },
   "/api/activity/stats": { GET: activityStatsGet },
+  "/api/activity/settings": { GET: activitySettingsGet, POST: activitySettingsPost },
   "/api/progress": { GET: progressGet, POST: progressPost },
   "/api/auth/request": { POST: authRequestPost },
   "/api/auth/verify": { GET: authVerifyGet },
@@ -243,6 +246,7 @@ const RATE_LIMITS = {
   "/api/feedback": { limit: 15, window: 60 },
   "/api/contact": { limit: 5, window: 600 },  // public form that sends mail: 5 per IP per 10 min
   "/api/account/activity": { limit: 5, window: 60 },  // sign out everywhere
+  "/api/activity/settings": { limit: 20, window: 60 },  // activity timer switch and history delete
   "/api/course-policies": { limit: 30, window: 60 },
   "/api/journal": { limit: 20, window: 60 },
   "/api/glossary": { limit: 30, window: 60 },
@@ -400,6 +404,9 @@ async function pruneExpired(env) {
     ["rate_limits", "DELETE FROM rate_limits WHERE reset_at < ?1", nowSec],
     ["sessions", "DELETE FROM sessions WHERE expires_at < ?1", nowMs],
     ["magic_tokens", "DELETE FROM magic_tokens WHERE expires_at < ?1", nowMs],
+    // Sign-up, reset and age-step rows hold an email address; once expired they are
+    // useless (every reader also checks expires_at), so they go. Bounded per run.
+    ...expiredRowPurges(nowMs),
   ];
   const result = {};
   for (const [table, sql, param] of jobs) {

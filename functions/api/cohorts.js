@@ -1,4 +1,5 @@
 import { schemaOnce } from "./_schema-once.js";
+import { gaveConsent, recordConsent, CONSENT_REQUIRED } from "./_course-consent.js";
 import { json, getUser, newId, logEvent, isCourseTeacher } from "./_lib.js";
 import { checkRateLimit } from "./_rate-limit.js";
 
@@ -126,11 +127,15 @@ export async function onRequestPost({ request, env }) {
     }
     const cohort = await env.DB.prepare("SELECT id, course_id, name FROM cohorts WHERE invite_code=?").bind(code).first();
     if (!cohort) return json({ error: "That code doesn't match a cohort." }, 404);
+    // Joining enrols you in the cohort's course, so it needs the same explicit consent
+    // as enrolling (functions/api/_course-consent.js).
+    if (!gaveConsent(b)) return json(CONSENT_REQUIRED, 400);
     const now = Date.now();
-    // D1 batch is transactional: membership and enrollment succeed together.
+    // D1 batch is transactional: membership, enrollment and consent succeed together.
     const [membership] = await env.DB.batch([
       env.DB.prepare("INSERT OR IGNORE INTO cohort_members (cohort_id, user_id, joined_at) VALUES (?,?,?)").bind(cohort.id, user.id, now),
       env.DB.prepare("INSERT OR IGNORE INTO enrollments (user_id, kind, target_id, created_at) VALUES (?,?,?,?)").bind(user.id, "course", cohort.course_id, now),
+      await recordConsent(env, user.id, "course", cohort.course_id, now),
     ]);
     if (membership.meta?.changes > 0) await logEvent(env, user, "cohort_joined", cohort.course_id, "cohort=" + cohort.id);
     return json({ ok: true, courseId: cohort.course_id, cohortName: cohort.name });

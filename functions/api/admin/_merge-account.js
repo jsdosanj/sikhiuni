@@ -53,6 +53,8 @@ const OWNED = [
   ["badge_awards", "user_id"], ["observer_links", "learner_id"], ["observer_links", "observer_id"], ["observer_invites", "learner_id"],
   // Age step (2026-12-02). A collision keeps the target's record (rule 2).
   ["age_confirmations", "user_id"],
+  // Activity timer switch and course-record consents (2026-12-02). A collision keeps the target's.
+  ["activity_prefs", "user_id"], ["course_consents", "user_id"],
 ];
 
 // (table, column) pairs where the column records WHO ACTED on a row rather than

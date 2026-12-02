@@ -1,5 +1,5 @@
 import { json, requireMfa, logEvent } from "../_lib.js";
-import { SECURITY_ACTIONS } from "../_audit.js";
+import { SECURITY_ACTIONS, identifierRef } from "../_audit.js";
 
 // GET /api/admin/events -> filtered/sorted/paginated audit-log events (admin only).
 // Query params (all optional):
@@ -41,13 +41,15 @@ export async function onRequestGet({ request, env }) {
       const u = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(subject.toLowerCase()).first();
       sid = u ? u.id : "__none__";
     }
-    where.push("(e.user_id = ? OR e.subject_user_id = ? OR e.target = ?)"); args.push(sid, sid, sid);
+    // Failed sign-ins with no matching account store a keyed hash of the typed
+    // identifier, not the text, so an email or username search also matches its hash.
+    where.push("(e.user_id = ? OR e.subject_user_id = ? OR e.target = ? OR e.target = ?)"); args.push(sid, sid, sid, await identifierRef(env, subject));
   }
   const q = (p.get("q") || "").trim();
   if (q) {
-    where.push("(u.email LIKE ? ESCAPE '\\' OR e.target LIKE ? ESCAPE '\\' OR e.detail LIKE ? ESCAPE '\\' OR e.ip LIKE ? ESCAPE '\\')");
+    where.push("(u.email LIKE ? ESCAPE '\\' OR e.target LIKE ? ESCAPE '\\' OR e.detail LIKE ? ESCAPE '\\' OR e.ip LIKE ? ESCAPE '\\' OR e.target = ?)");
     const like = "%" + likeEscape(q) + "%";
-    args.push(like, like, like, like);
+    args.push(like, like, like, like, await identifierRef(env, q));
   }
   const from = parseInt(p.get("from") || "", 10);
   if (Number.isFinite(from)) { where.push("e.ts >= ?"); args.push(from); }

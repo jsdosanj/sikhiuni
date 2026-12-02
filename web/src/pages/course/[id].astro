@@ -464,6 +464,7 @@ const pageTitle = c.title.length > 46 ? c.title : `${c.title}, Sikhi University`
   <script>
     import { iconSvg } from '../../lib/icons';
     import { expandYoutubeEmbeds } from '../../lib/lesson-embeds';
+    import { askEnrolmentConsent } from '../../lib/course-consent';
     import { mountFocusedCourse, courseControls } from '../../lib/focused-course';
     const initialCourse = JSON.parse(document.getElementById('course-data')!.textContent!);
     const accessStatus = document.getElementById('course-access-status')!;
@@ -541,6 +542,7 @@ const pageTitle = c.title.length > 46 ? c.title : `${c.title}, Sikhi University`
         while(pendingProgress.size) {
           const [lessonId, completed] = pendingProgress.entries().next().value;
           const response = await fetch('/api/progress', { method:'POST', credentials:'same-origin', keepalive:true, headers:{'content-type':'application/json'}, body:JSON.stringify({courseId:id,lessonId,completed,expectedUserId:progressUserId}) });
+          if(response.status===409) { const d = await response.json().catch(() => ({})); if (d && d.code === 'consent_required') { syncStatus.textContent = 'Saved on this device. Enrol in this course to keep your progress in your account.'; return; } }
           if(!response.ok) { syncStatus.textContent = response.status===401 ? 'Saved on this device. Sign in to sync progress.' : 'Saved on this device. Cloud sync failed; retry when connected.'; return; }
           if(pendingProgress.get(lessonId)===completed) pendingProgress.delete(lessonId); savePending();
         }
@@ -549,6 +551,7 @@ const pageTitle = c.title.length > 46 ? c.title : `${c.title}, Sikhi University`
       finally { progressSending=false; }
     }
     window.addEventListener('online', flushProgress);
+    window.addEventListener('su:course-consent', flushProgress);
     window.addEventListener('pagehide', flushProgress);
     // Cross-device pull: the server's record wins, so grades survive a cleared device.
     fetch('/api/progress', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
@@ -579,11 +582,16 @@ const pageTitle = c.title.length > 46 ? c.title : `${c.title}, Sikhi University`
         enrolled = d.enrollments.some((e) => e.kind === 'course' && e.target_id === id);
         set(ek, enrolled); paint();
       }).catch(() => {});
-      btn.addEventListener('click', () => {
-        const next = !enrolled; btn.disabled = true;
-        fetch('/api/enrollments', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'course', targetId: id, action: next ? 'enroll' : 'unenroll' }) })
+      btn.addEventListener('click', async () => {
+        const next = !enrolled;
+        // Enrolling needs explicit consent (lib/course-consent.ts); leaving withdraws it
+        // and deletes this course's progress and results from the account.
+        if (next && !(await askEnrolmentConsent())) return;
+        if (!next && !window.confirm('Leave this course? This withdraws your consent and deletes your lesson progress and course test result for this course from your account. Coursework you handed in and certificates you have earned are kept.')) return;
+        btn.disabled = true;
+        fetch('/api/enrollments', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'course', targetId: id, action: next ? 'enroll' : 'unenroll', consent: next }) })
           .then((r) => { if (r.status === 401) { location.href = '/login'; return null; } return r.ok ? r.json() : null; })
-          .then((res) => { btn.disabled = false; if (res) { enrolled = !!res.enrolled; set(ek, enrolled); paint(); } })
+          .then((res) => { btn.disabled = false; if (res) { enrolled = !!res.enrolled; set(ek, enrolled); paint(); if (enrolled) window.dispatchEvent(new Event('su:course-consent')); } })
           .catch(() => { btn.disabled = false; });
       });
     })();
@@ -718,7 +726,7 @@ const pageTitle = c.title.length > 46 ? c.title : `${c.title}, Sikhi University`
       if (res.passed && typeof score === 'number') { set(scoreKey, Math.max(score, get(scoreKey, 0))); set('passed_' + id, score); }
       recordActivity();
       if (res.passed) {
-        const cert = res.signedIn ? ` <a class="underline" href="/cert?course=${id}">View your certificate →</a>` : ' <a class="underline" href="/login">Sign in</a> to save this and earn a certificate.';
+        const cert = res.code === 'consent_required' ? ' Enrol in this course (button at the top) to save this result and earn a certificate.' : res.signedIn ? ` <a class="underline" href="/cert?course=${id}">View your certificate →</a>` : ' <a class="underline" href="/login">Sign in</a> to save this and earn a certificate.';
         r.innerHTML = `<div class="rounded-xl border-l-4 border-ok bg-surface p-3 font-sans text-sm"><strong>Passed, ${score}%.</strong> Course complete.${cert}</div>`;
         if (!wasPassed) celebratePass(score, !!res.signedIn);
       } else r.innerHTML = `<div class="rounded-xl border-l-4 border-saffron bg-surface p-3 font-sans text-sm"><strong>Not yet.</strong> You need 80%. Review the lessons and try again.</div>`;
@@ -852,7 +860,7 @@ const pageTitle = c.title.length > 46 ? c.title : `${c.title}, Sikhi University`
             submitBtn.disabled = false; submitBtn.textContent = 'Submit test';
             if (!r || typeof r.passed !== 'boolean') { result.innerHTML = '<div class="rounded-xl border-l-4 border-saffron bg-surface p-3 font-sans text-sm">Could not submit your test, please try again.</div>'; return; }
             result.innerHTML = r.passed
-              ? `<div class="rounded-xl border-l-4 border-ok bg-surface p-3 font-sans text-sm"><strong>Passed, ${r.score}%.</strong> Course complete.</div>`
+              ? `<div class="rounded-xl border-l-4 border-ok bg-surface p-3 font-sans text-sm"><strong>Passed, ${r.score}%.</strong> Course complete.${r.code === 'consent_required' ? ' Enrol in this course to save this result to your account.' : ''}</div>`
               : `<div class="rounded-xl border-l-4 border-saffron bg-surface p-3 font-sans text-sm"><strong>Not yet.</strong> You need 80%. Review the lessons and try again.</div>`;
             result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           });

@@ -97,6 +97,23 @@ wrangler d1 execute sikh-university --remote --command "ALTER TABLE users ADD CO
 
 (The `enrollments` table auto-creates on first write, so it needs no migration.)
 
+## Privacy controls of 2 December 2026 (before or with the deploy)
+
+1. Apply `migrations/0034_privacy_controls.sql` to the live database
+   (`wrangler d1 execute sikh-university --remote --file=migrations/0034_privacy_controls.sql`).
+   The handlers also create the two tables and the column on first use, so a deploy without
+   it still works; the migration is the record and avoids DDL on live traffic.
+2. Set the audit identifier key: `wrangler secret put AUDIT_ID_SALT` (any long random string,
+   e.g. `openssl rand -hex 32`). Failed sign-ins with no matching account store a keyed hash
+   of the typed email or username; without the secret a fixed fallback key in the code is
+   used, which anyone with the code could use to test a guessed address. Changing the key
+   later only means older and newer hashes no longer match each other.
+3. No new cron: the existing daily trigger (`0 16 * * *`) now also purges expired sign-up,
+   reset and age-step rows and used sikhi.io tokens (`functions/api/_purge.js`).
+4. The page script moved from `web/public/scripts/activity-tracker.js` to
+   `web/src/lib/activity-tracker.ts` (bundled by Astro, honours the learner's switch).
+   The old public file is no longer loaded and can be deleted in a full checkout.
+
 ## Sikhi Studio publishing (owner setup, one time)
 Sikhi University is one of two receivers of sikhi.io's Sikhi Studio publish protocol
 (the other is Panjabi Uni). sikhi.io signs and posts a finished, human-reviewed Studio

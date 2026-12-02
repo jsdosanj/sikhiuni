@@ -1,9 +1,11 @@
 import { json, getUser, sessionCookie, logEvent } from "../_lib.js";
+import { redactIdentifiers } from "../_audit.js";
 
 // POST /api/account/delete { confirm: "DELETE" } -> permanently erase the signed-in
 // user's account and personal data, then clear their session.
-// Append-only audit `events` are intentionally retained (they hold only an opaque
-// user id + action, no profile data) for security/audit integrity.
+// Audit `events` rows are kept for their retention period with the opaque user id
+// and action only: identifiers (typed email/username, IP, device, country) are
+// removed first by redactIdentifiers().
 export async function onRequestPost({ request, env }) {
   const user = await getUser(env, request);
   if (!user) return json({ error: "unauthorized" }, 401);
@@ -12,6 +14,14 @@ export async function onRequestPost({ request, env }) {
 
   // Log before we delete the user row, so the action is still attributable.
   await logEvent(env, user, "account_deleted", null, null);
+  // Erasure in the audit log (2 December 2026): the typed email/username (older
+  // rows) and every IP, device and country by or about this person are removed;
+  // the opaque account id, action and time stay for the normal retention period.
+  // The hash chain is kept intact (see redactIdentifiers in _audit.js).
+  try {
+    const row = await env.DB.prepare("SELECT username FROM users WHERE id=?").bind(user.id).first();
+    await redactIdentifiers(env.DB, env, { userId: user.id, email: user.email, username: row && row.username });
+  } catch (e) { console.error("audit_redaction_failed", e && e.message); }
 
   // Delete the actual R2 objects before the rows that reference them: every
   // media_objects key this user owns, plus their approved profile photo copy
@@ -95,6 +105,8 @@ export async function onRequestPost({ request, env }) {
   // were left behind. Rows keyed by email (a sign-up or sign-in still in progress,
   // and the retired magic-link table) are cleared by email.
   await wipe("DELETE FROM daily_activity WHERE user_id=?");
+  await wipe("DELETE FROM activity_prefs WHERE user_id=?");
+  await wipe("DELETE FROM course_consents WHERE user_id=?");
   await wipe("DELETE FROM age_confirmations WHERE user_id=?");
   const wipeEmail = async (sql) => { try { await env.DB.prepare(sql).bind(user.id, String(user.email || "").toLowerCase()).run(); } catch (e) {} };
   await wipeEmail("DELETE FROM pending_age_checks WHERE user_id=?1 OR email=?2");

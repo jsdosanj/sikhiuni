@@ -268,7 +268,9 @@ CREATE TABLE IF NOT EXISTS events (
   -- Part A (migrations/0018_audit_context.sql): request context (ip/country/ua erased at
   -- 90 days), structure, and a hash chain for tamper evidence (functions/api/_audit.js).
   ip TEXT, country TEXT, ua TEXT, session_hash TEXT, ray TEXT,
-  subject_user_id TEXT, target_type TEXT, outcome TEXT, prev_hash TEXT, hash TEXT
+  subject_user_id TEXT, target_type TEXT, outcome TEXT, prev_hash TEXT, hash TEXT,
+  -- migrations/0034_privacy_controls.sql: set when account deletion redacted the row (not hashed).
+  redacted_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_events_user_ts ON events(user_id, ts);
 CREATE INDEX IF NOT EXISTS idx_events_subject_ts ON events(subject_user_id, ts);
@@ -561,3 +563,8 @@ CREATE INDEX IF NOT EXISTS idx_daily_activity_user_day ON daily_activity(user_id
 CREATE TABLE IF NOT EXISTS age_confirmations (user_id TEXT PRIMARY KEY, floor INTEGER NOT NULL, confirmed_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS pending_age_checks (ticket TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT, marketing INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL, user_id TEXT, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_pending_age_checks_email ON pending_age_checks(email);
+
+-- Privacy controls (migrations/0034_privacy_controls.sql): the activity timer switch and
+-- explicit consent for course records, stored with the sentence shown and the time.
+CREATE TABLE IF NOT EXISTS activity_prefs (user_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS course_consents (user_id TEXT NOT NULL, kind TEXT NOT NULL, target_id TEXT NOT NULL, wording TEXT NOT NULL, version TEXT NOT NULL, consented_at INTEGER NOT NULL, PRIMARY KEY (user_id, kind, target_id));

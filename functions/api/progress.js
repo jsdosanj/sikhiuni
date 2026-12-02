@@ -1,4 +1,5 @@
 import { json, getUser, logEvent } from "./_lib.js";
+import { recordAllowed, CONSENT_REQUIRED } from "./_course-consent.js";
 
 // GET /api/progress -> all of the user's course progress
 export async function onRequestGet({ request, env }) {
@@ -16,6 +17,10 @@ export async function onRequestPost({ request, env }) {
   let b; try { b = await request.json(); } catch { return json({ error: "bad request" }, 400); }
   if (!b || typeof b.courseId !== "string" || !/^[a-zA-Z0-9_-]{1,120}$/.test(b.courseId)) return json({ error: "valid courseId required" }, 400);
   if (b.expectedUserId && b.expectedUserId !== user.id) return json({ error: "account changed; reload before syncing" }, 409);
+  // A catalogue course's progress is a course record: saved only with the learner's
+  // explicit consent (given when enrolling). 409 keeps the client's queue intact so
+  // it syncs once the learner enrols.
+  if (!(await recordAllowed(env, user.id, "course", b.courseId))) return json(CONSENT_REQUIRED, 409);
   let result, completed = false;
   if (Object.hasOwn(b, "lessonId")) {
     if (!Number.isInteger(b.lessonId) || b.lessonId < 0 || b.lessonId >= 1000 || typeof b.completed !== "boolean") return json({ error: "valid lessonId and completed required" }, 400);

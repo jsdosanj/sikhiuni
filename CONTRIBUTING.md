@@ -25,9 +25,11 @@ Workers AI — none of it touches production. `npm run deploy` (`wrangler deploy
 dev/testing.
 
 ### Auth in local dev
-Sign-in emails go through Resend, gated by `RESEND_API_KEY`. Locally that secret is unset, so
-`POST /api/auth/request` returns the magic-link URL directly in the JSON response
-(`devLink`) instead of emailing it — copy that URL into your browser to sign in. See
+Sign-in is a username or email plus a password. Sign-up and password-reset codes go through
+Resend, gated by `RESEND_API_KEY`. Locally that secret is unset, so no email is sent: read the
+6-digit code from local D1 (`wrangler d1 execute sikh-university --local --command "SELECT code
+FROM pending_registrations"`, or `password_reset_codes` for a reset). Magic-link sign-in was
+retired on 2026-09-06 (`/api/auth/request` and `/api/auth/verify` answer 410). See
 `.dev.vars.example` (copy to `.dev.vars`, gitignored) if you want to override this.
 
 ### Frontend-only iteration
@@ -41,8 +43,8 @@ verify anything that touches auth, enrollment, progress, or any other API-backed
 2. Make the change.
 3. Run it for real against `npm run dev`, not just a syntax check:
    - `curl localhost:8787/api/me` → `{"user":null}` confirms the Worker + API are up.
-   - Exercise the actual route(s) your change touches (e.g. request a magic link, follow the
-     `devLink`, then re-check `/api/me` returns the signed-in user).
+   - Exercise the actual route(s) your change touches (e.g. sign up, read the code from local
+     D1, finish sign-up, then re-check `/api/me` returns the signed-in user).
 4. If you touched the course catalogue, run `python3 scripts/validate.py` (same check CI runs).
 5. If you touched frontend/Worker JS, a quick sanity check CI also runs:
    `node --check worker.js` / `node --check path/to/your/file.js`.

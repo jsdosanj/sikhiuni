@@ -352,6 +352,39 @@ Powered by sikhi.io — https://sikhi.io`;
   return { subject: `${code} is your Sikhi University confirmation code`, html, text };
 }
 
+// ── Someone tried to sign up with an address that already has an account ──
+// Sent instead of a confirmation code (functions/api/auth/register-start.js,
+// 2 December 2026), so the sign-up form gives the same answer whether or not an
+// address is registered: on a site about the Sikh faith, "this email already has
+// an account" tells a stranger something about a named person. No code, no link
+// that signs anyone in.
+export function existingAccountTemplate() {
+  const html = shell({
+    title: "You already have a Sikhi University account",
+    preheader: "Someone tried to sign up with this email address. You already have an account.",
+    eyebrow: "Account security",
+    heading: "You already have an account",
+    bodyRows: `
+      ${paragraph("Waheguru Ji Ka Khalsa, Waheguru Ji Ki Fateh.", 10)}
+      ${paragraph("Someone just tried to create a Sikhi University account with this email address. You already have an account, so nothing new was created.", 18)}
+      ${paragraph("If it was you, sign in at sikhiuni.com/login. If you have forgotten your password, use &lsquo;Forgot password&rsquo; on that page.", 0)}
+    `,
+    footerNote: "If it wasn&rsquo;t you, you can ignore this email. Your account has not changed.",
+  });
+  const text = `SIKHI UNIVERSITY: You already have an account
+
+Waheguru Ji Ka Khalsa, Waheguru Ji Ki Fateh.
+
+Someone just tried to create a Sikhi University account with this email address. You already have an account, so nothing new was created.
+
+If it was you, sign in at https://sikhiuni.com/login. If you have forgotten your password, use "Forgot password" on that page.
+
+If it wasn't you, you can ignore this email. Your account has not changed.
+
+Sikhi University · sikhiuni.com`;
+  return { subject: "You already have a Sikhi University account", html, text };
+}
+
 // ── Certificate earned ──────────────────────────────────────────────────────
 // Sent once, the first time a certificate of completion is issued for a
 // course (functions/api/certificates.js; a re-issue/name-update never

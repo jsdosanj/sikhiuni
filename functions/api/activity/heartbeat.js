@@ -1,5 +1,6 @@
 import { schemaOnce } from "../_schema-once.js";
 import { json, requireUser, parseBody } from "../_lib.js";
+import { activityTimerOn } from "./_prefs.js";
 
 // POST /api/activity/heartbeat { activeSeconds } — accrues real engagement
 // time (mouse/keyboard/scroll/touch, tab visible, not idle — see
@@ -24,6 +25,9 @@ export async function onRequestPost({ request, env }) {
 
   const activeSeconds = Math.max(0, Math.min(MAX_SECONDS_PER_REQUEST, Math.round(Number(body?.activeSeconds) || 0)));
   if (activeSeconds <= 0) return json({ ok: true });
+  // The learner's own switch (activity/settings.js). Off: nothing is stored, and
+  // the reply tells the page script to stop sending.
+  if (!(await activityTimerOn(env, user.id))) return json({ ok: true, recorded: false, timer: "off" });
 
   await ensureTable(env);
   const day = new Date().toISOString().slice(0, 10);

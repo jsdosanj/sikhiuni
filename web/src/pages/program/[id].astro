@@ -298,7 +298,7 @@ const breadcrumb = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ items, programId: progId }),
     })
-      .then(async (r) => { if (r.ok) return r.json(); const d = await r.json().catch(() => ({})); const err = new Error('grade failed'); err.code = d.error; throw err; })
+      .then(async (r) => { if (r.ok) return r.json(); const d = await r.json().catch(() => ({})); const err = new Error('grade failed'); err.code = d.code || d.error; throw err; })
       .then((res) => { submitBtn.disabled = false; showTestResult(res.score, res.passed, !!res.recorded); })
       .catch((err) => {
         submitBtn.disabled = false;
@@ -306,6 +306,7 @@ const breadcrumb = {
           complete_required_courses: 'To earn this certificate, every required course needs a passing quiz score (80%+) saved to your signed-in account. Open each course while signed in and pass its quiz, then try again.',
           prerequisite_required: 'This program requires one of its prerequisite programs to be completed first (see "Requires" above).',
           rate_limited: 'Too many exam attempts for now. Please try again later.',
+          consent_required: 'To record this result, register for this programme first (the button above) and tick the box to agree that we keep a record of your study.',
         };
         window.suToast(reasons[err && err.code] || 'Could not grade the exam right now. Please check your connection and try again.', 'error');
       });
@@ -356,9 +357,14 @@ const breadcrumb = {
       reg = d.enrollments.some((e) => e.kind === 'program' && e.target_id === progId);
       set(rk, reg); paint();
     }).catch(() => {});
-    btn.addEventListener('click', () => {
-      const next = !reg; btn.disabled = true;
-      fetch('/api/enrollments', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'program', targetId: progId, action: next ? 'enroll' : 'unenroll' }) })
+    btn.addEventListener('click', async () => {
+      const next = !reg;
+      // Registering needs explicit consent (lib/course-consent.ts, exposed by Base.astro);
+      // leaving withdraws it and deletes the programme result from the account.
+      if (next && !(window.suAskEnrolmentConsent && await window.suAskEnrolmentConsent())) return;
+      if (!next && !window.confirm('Leave this programme? This withdraws your consent and deletes your programme result from your account. Certificates you have already earned are kept.')) return;
+      btn.disabled = true;
+      fetch('/api/enrollments', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'program', targetId: progId, action: next ? 'enroll' : 'unenroll', consent: next }) })
         .then((r) => { if (r.status === 401) { location.href = '/login'; return null; } return r.ok ? r.json() : null; })
         .then((res) => { btn.disabled = false; if (res) { reg = !!res.enrolled; set(rk, reg); paint(); } })
         .catch(() => { btn.disabled = false; });

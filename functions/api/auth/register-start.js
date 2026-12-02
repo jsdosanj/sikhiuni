@@ -1,6 +1,7 @@
 import { newId, json } from "../_lib.js";
+import { checkRateLimit } from "../_rate-limit.js";
 import { handleProblem, normalizeHandle, HANDLE_PROBLEM_MESSAGE } from "./_handle-rules.js";
-import { registrationCodeTemplate } from "../../_email-templates.js";
+import { registrationCodeTemplate, existingAccountTemplate } from "../../_email-templates.js";
 import { MIN_AGE, ageInYears, isAgeBlocked, checkBirthDate, UNDER_AGE_MESSAGE } from "./_age.js";
 
 // POST /api/auth/register-start { username, email, marketing? }
@@ -26,6 +27,34 @@ function randomCode() {
 
 function rsidCookie(rsid, maxAgeSec) {
   return `${RSID_COOKIE}=${rsid}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSec}`;
+}
+
+// Per-address cap on sign-up mail (codes and "already registered" notices alike),
+// so the form cannot be used to flood one inbox. Same answer for both kinds of address.
+export const REGISTER_PER_ADDRESS_LIMIT = 5;
+// Stored instead of a code for an address that already has an account: never sent,
+// and not six digits, so no submitted code can match it.
+export const UNUSABLE_CODE = "existing-account";
+export const REGISTER_PER_ADDRESS_WINDOW_SEC = 3600;
+
+/** Tell an existing account holder that someone tried to sign up with their address. */
+async function sendExistingAccountNotice(context, email) {
+  const { env } = context;
+  if (!env.RESEND_API_KEY) { console.log("[email] existing-account notice not sent: RESEND_API_KEY not configured"); return "no_key"; }
+  const t = existingAccountTemplate();
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ from: env.MAIL_FROM || "Sikhi University <login@sikhiuni.com>", to: [email], reply_to: env.REPLY_TO || "akaal@sikhi.io", subject: t.subject, text: t.text, html: t.html }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) console.error("[email] existing-account notice REFUSED", res.status);
+    return res.ok ? "sent" : "failed";
+  } catch (e) {
+    console.error("[email] existing-account notice failed", e && e.message);
+    return "failed";
+  }
 }
 
 /** Send the code and REPORT whether Resend accepted it.
@@ -100,15 +129,22 @@ export async function onRequestPost(context) {
     return json({ error: "Enter a valid email.", code: "invalid_email" }, 400);
   }
 
-  // Enumeration stance unchanged from the signup this replaces: an
-  // already-registered email is told so, because "go sign in instead" is the
-  // UX this site already has. Hardening that is a separate, deliberate call.
-  const emailTaken = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
-  if (emailTaken) {
-    return json({ error: "An account with that email already exists. Try signing in, or use ‘Forgot password’.", code: "email_taken" }, 409);
-  }
+  // Usernames are public, so a taken one may be said; it is checked FIRST so the
+  // answer for a taken username never depends on whether the email is registered.
   const usernameTaken = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
   if (usernameTaken) return json({ error: "That username is taken. Please pick another.", code: "username_taken" }, 409);
+
+  if (!(await checkRateLimit(env, "regaddr:" + email, REGISTER_PER_ADDRESS_LIMIT, REGISTER_PER_ADDRESS_WINDOW_SEC))) {
+    return json({ error: "Too many sign-up emails to that address. Please wait an hour and try again.", code: "rate_limited" }, 429);
+  }
+
+  // An address that already has an account gets the SAME answer as a new one
+  // (2 December 2026: saying "already registered" reveals that a named person
+  // studies at a Sikh-faith university). The real answer goes to the address
+  // itself. A waiting row is still written, with a code that can never match
+  // (not six digits, never sent), so the code step answers exactly as it does
+  // for a wrong code, attempts included, and nothing is ever created.
+  const emailTaken = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
 
   // One outstanding pending registration per email: a resend (or a fresh
   // start) invalidates every earlier code for that address, so an older email
@@ -116,13 +152,13 @@ export async function onRequestPost(context) {
   await env.DB.prepare("DELETE FROM pending_registrations WHERE email = ?").bind(email).run();
 
   const rsid = newId() + newId();
-  const code = randomCode();
+  const code = emailTaken ? UNUSABLE_CODE : randomCode();
   const now = Date.now();
   await env.DB.prepare(
     "INSERT INTO pending_registrations (rsid, email, username, code, attempts, marketing, expires_at, created_at) VALUES (?,?,?,?,0,?,?,?)"
   ).bind(rsid, email, username, code, marketing ? 1 : 0, now + RSID_TTL_MS, now).run();
 
-  const sent = await sendCode(context, email, code, username);
+  const sent = emailTaken ? await sendExistingAccountNotice(context, email) : await sendCode(context, email, code, username);
   if (sent === "failed") {
     // The code never left: don't strand the learner on "check your email".
     await env.DB.prepare("DELETE FROM pending_registrations WHERE rsid = ?").bind(rsid).run();

@@ -1,6 +1,7 @@
 import { json, getUser, logEvent, isCourseTeacher, hasCohortAccess } from "./_lib.js";
 import { QUIZ_KEYS } from "./_quiz-keys.js";
 import { INSTITUTE_QUIZ_KEYS } from "./_institute-quiz-keys.js";
+import { recordAllowed, ENROLMENT_CONSENT_TEXT } from "./_course-consent.js";
 
 // POST /api/quiz { courseId, answers:[selectedOptionIndex, ...] }
 // Grades the quiz ON THE SERVER against the secret answer key. Answers are never
@@ -44,7 +45,15 @@ export async function onRequestPost({ request, env }) {
   const score = total ? Math.round((correct / total) * 100) : 0;
   const passed = score >= 80;
 
-  // Persist the grade only for signed-in users (server is the source of truth).
+  // Persist the grade only for signed-in users (server is the source of truth), and,
+  // for a catalogue course, only with the learner's explicit consent (enrolment).
+  // Without it the quiz is still marked; the result is just not kept.
+  const keep = !!user && (await recordAllowed(env, user.id, "course", b.courseId));
+  if (user && !keep) {
+    return passed
+      ? json({ passed: true, score, signedIn: true, saved: false, code: "consent_required", consentText: ENROLMENT_CONSENT_TEXT })
+      : json({ passed: false, signedIn: true, saved: false, code: "consent_required", consentText: ENROLMENT_CONSENT_TEXT });
+  }
   if (user) {
     const prior = await env.DB.prepare("SELECT passed_score FROM progress WHERE user_id=? AND course_id=?").bind(user.id, b.courseId).first();
     const wasPassed = !!(prior && prior.passed_score >= 80);

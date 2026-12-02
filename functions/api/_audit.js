@@ -39,6 +39,9 @@ const NEW_COLUMNS = [
   ["ip", "TEXT"], ["country", "TEXT"], ["ua", "TEXT"], ["session_hash", "TEXT"], ["ray", "TEXT"],
   ["subject_user_id", "TEXT"], ["target_type", "TEXT"], ["outcome", "TEXT"],
   ["prev_hash", "TEXT"], ["hash", "TEXT"],
+  // Set when an erasure request removed the person's identifiers from the row
+  // (redactIdentifiers below). Not part of the hash.
+  ["redacted_at", "INTEGER"],
 ];
 
 export async function sha256(str) {
@@ -96,20 +99,72 @@ export async function rowHash(row) {
 }
 
 /**
+ * The reference stored in `target` for a typed sign-in identifier (email or
+ * username) when no account matches it: a keyed one-way hash, so failed sign-ins
+ * for the same address can still be counted without keeping the address.
+ * The key is the AUDIT_ID_SALT secret; without it a fixed fallback key is used
+ * (weaker: anyone holding the code could test a guessed address), so set it.
+ */
+export const AUDIT_ID_FALLBACK_KEY = "sikhiuni-audit-identifier-v1";
+export async function identifierRef(env, identifier) {
+  const keyText = (env && env.AUDIT_ID_SALT) || AUDIT_ID_FALLBACK_KEY;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(keyText), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(identifier || "").trim().toLowerCase()));
+  return "idh:" + [...new Uint8Array(sig)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Erasure (account deletion): remove a person's identifiers from the audit log
+ * without breaking the hash chain.
+ *  - ip, ua and country are not hashed, so they are simply nulled on every row by
+ *    or about the person.
+ *  - `target` IS hashed. Rows whose target is the person's email address, username
+ *    or the keyed reference of either (older rows stored the typed text) get
+ *    target = NULL and redacted_at = now. They keep their stored hash, so the
+ *    following row's prev_hash still resolves, and verifyChain skips the content
+ *    check for rows marked redacted. The rest of the row (opaque account id,
+ *    action, time) stays for the normal retention period.
+ * Returns { network, redacted }.
+ */
+export async function redactIdentifiers(db, env, { userId, email, username }, now = Date.now()) {
+  const out = { network: 0, redacted: 0 };
+  await ensureAuditSchema(db);
+  const idents = [email, username].map((v) => String(v || "").trim().toLowerCase()).filter(Boolean);
+  const refs = [];
+  for (const v of idents) refs.push(await identifierRef(env, v));
+  const values = [...idents, ...refs];
+  if (values.length) {
+    const r = await db.prepare(
+      `UPDATE events SET target = NULL, ip = NULL, ua = NULL, country = NULL, redacted_at = ? WHERE target IN (${values.map(() => "?").join(",")})`
+    ).bind(now, ...values).run();
+    out.redacted = (r && r.meta && r.meta.changes) || 0;
+  }
+  if (userId) {
+    const r = await db.prepare(
+      "UPDATE events SET ip = NULL, ua = NULL, country = NULL WHERE (user_id = ? OR subject_user_id = ?) AND (ip IS NOT NULL OR ua IS NOT NULL OR country IS NOT NULL)"
+    ).bind(userId, userId).run();
+    out.network = (r && r.meta && r.meta.changes) || 0;
+  }
+  return out;
+}
+
+/**
  * Verify the newest `limit` rows: each row's hash must match its content, and
  * each row's prev_hash must exist (except the oldest row checked, and rows
  * written before the chain existed). Returns { checked, broken: [ids] }.
  */
 export async function verifyChain(db, limit = 500) {
   const { results } = await db.prepare(
-    "SELECT id, ts, user_id, role, action, target, detail, session_hash, ray, subject_user_id, target_type, outcome, prev_hash, hash " +
+    "SELECT id, ts, user_id, role, action, target, detail, session_hash, ray, subject_user_id, target_type, outcome, prev_hash, hash, redacted_at " +
     "FROM events WHERE hash IS NOT NULL ORDER BY ts DESC LIMIT ?"
   ).bind(limit).all();
   const rows = results || [];
   const broken = [];
   const oldest = rows.length ? rows[rows.length - 1].id : null;
   for (const r of rows) {
-    if ((await rowHash(r)) !== r.hash) { broken.push(r.id); continue; }
+    // A redacted row keeps its original hash (so the next row's prev_hash still
+    // resolves) but no longer matches it: its content check is skipped, its link is not.
+    if (!r.redacted_at && (await rowHash(r)) !== r.hash) { broken.push(r.id); continue; }
     if (r.prev_hash && r.id !== oldest) {
       const prev = await db.prepare("SELECT 1 AS x FROM events WHERE hash = ? LIMIT 1").bind(r.prev_hash).first();
       if (!prev) broken.push(r.id);

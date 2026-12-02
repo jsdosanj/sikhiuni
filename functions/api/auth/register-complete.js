@@ -1,4 +1,6 @@
 import { newId, sessionCookie, readCookie, isAdminEmail, logEvent, json, safeEqual } from "../_lib.js";
+import { UNUSABLE_CODE } from "./register-start.js";
+import { identifierRef } from "../_audit.js";
 import { hashPassword } from "../../_password.js";
 import { insertUserWithOptin } from "./_onboarding.js";
 import { RSID_COOKIE } from "./register-start.js";
@@ -48,8 +50,10 @@ export async function onRequestPost(context) {
     return json({ error: "That code isn’t right (or it expired). Please start again.", code: "invalid_or_expired" }, 400);
   }
 
-  if (!safeEqual(code, pending.code)) {
-    await logEvent(env, null, "register_code_failed", pending.email, "attempt=" + pending.attempts, { outcome: "fail", targetType: "registration" });
+  // UNUSABLE_CODE marks a sign-up for an address that already has an account
+  // (register-start.js): it never matches, so it answers exactly like a wrong code.
+  if (pending.code === UNUSABLE_CODE || !safeEqual(code, pending.code)) {
+    await logEvent(env, null, "register_code_failed", await identifierRef(env, pending.email), "attempt=" + pending.attempts, { outcome: "fail", targetType: "registration" });
     return json({ error: "That code isn’t right. Check your email and try again.", code: "invalid_or_expired" }, 400);
   }
 
@@ -88,7 +92,7 @@ export async function onRequestPost(context) {
     }
     throw e;
   }
-  await logEvent(env, { id, role }, "user_created", pending.email, "password");
+  await logEvent(env, { id, role }, "user_created", id, "password", { subject: id, targetType: "account" });
   if (role === "admin") await logEvent(env, { id, role }, "admin_granted", id, "ADMIN_EMAILS at registration", { subject: id, targetType: "user", after: "admin" });
 
   await env.DB.prepare("DELETE FROM pending_registrations WHERE rsid = ?").bind(rsid).run();
@@ -97,7 +101,7 @@ export async function onRequestPost(context) {
   const sid = newId() + newId();
   const expires = now + 30 * 24 * 60 * 60 * 1000;
   await env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at, mfa_ok) VALUES (?,?,?,1)").bind(sid, id, expires).run();
-  await logEvent(env, { id, role }, "login", pending.email, "password");
+  await logEvent(env, { id, role }, "login", id, "password", { subject: id, targetType: "account" });
 
   // Two Set-Cookie headers, so this builds a real Headers object rather than
   // going through json(): that helper takes a plain object, which can only

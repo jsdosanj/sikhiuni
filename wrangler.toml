@@ -72,24 +72,27 @@ binding = "AI"
 binding = "TRANSLATIONS"
 id = "32b7aaabd0414d7e9bbe07c3db63ab49"
 
-# Non-secret vars. SITE_URL is intentionally omitted so magic-link URLs derive
-# from the request origin (works on workers.dev and any custom domain).
+# Non-secret vars. SITE_URL is intentionally omitted so redirect URLs (sikhi.io
+# sign-in hand-off) derive from the request origin (works on workers.dev and any
+# custom domain).
 [vars]
 # sikhiuni.com is verified in the (new) Resend account this project now
 # shares with sikhi.io/punjabiuni -- dosanjhlabs.com is NOT, so sending
-# from it was silently 502-ing every magic-link request (confirmed live,
+# from it was silently 502-ing every sign-in email (confirmed live,
 # 2026-09-03: RESEND_API_KEY wasn't even SET on the live Worker at all,
 # meaning sign-in was fully broken before this repoint, not just misrouted).
 MAIL_FROM = "Sikhi University <login@sikhiuni.com>"
 # ADMIN_EMAILS and RESEND_API_KEY are Worker secrets (encrypted) — kept out
 # of source. env.ADMIN_EMAILS reads the same whether it's a var or a secret.
 
-# Daily coursework-reminder push sweep (16:00 UTC). No-op until the VAPID
-# secrets exist (see docs/DEPLOY.md → "Web Push reminders").
+# Daily job (16:00 UTC): coursework-reminder push sweep (no-op until the VAPID
+# secrets exist, see docs/DEPLOY.md → "Web Push reminders"), plus the clean-up in
+# worker.js pruneExpired: expired sessions, rate limits, sign-up, reset and age-step
+# rows, used sikhi.io tokens, audit retention and notification retention.
 [triggers]
 crons = ["0 16 * * *"]
 
-# Workers Logs: persist console output (errors, magic-link/verify/translate failures)
+# Workers Logs: persist console output (errors, sign-in email/translate failures)
 # so production problems are observable after the fact. Without this, console lines
 # only exist during a live `wrangler tail` and otherwise evaporate.
 [observability]

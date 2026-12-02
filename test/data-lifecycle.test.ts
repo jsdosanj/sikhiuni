@@ -23,7 +23,7 @@ const NOT_EXPORTED: Record<string, string> = {
   pending_age_checks: "a sign-in held for at most 15 minutes for its age step; holds only what the sign-in already carried",
 };
 const NOT_DELETED: Record<string, string> = {
-  events: "append-only audit log, kept for integrity (opaque id only; network fields erased at 90 days)",
+  events: "audit log, kept for integrity: on deletion redactIdentifiers() removes typed emails/usernames and network fields, leaving the opaque id, action and time",
 };
 const NOT_MERGED: Record<string, string> = {
   events: "append-only audit log: rewriting who did what would falsify it",

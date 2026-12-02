@@ -156,12 +156,14 @@ describe("POST /api/program-exam — recorded mode (programId + signed in)", () 
 
   // Server-side progress rows that satisfy a program's requirements (every course >= 80), plus extras.
   const earned = (p: any, extra: any[] = []) => [...p.courseIds.map((c: string) => ({ course_id: c, passed_score: 90 })), ...extra];
-  const run = async (items: unknown[], programId: string | null = PROG, signedIn = true, rows: any[] = earned(prog)) => {
+  const run = async (items: unknown[], programId: string | null = PROG, signedIn = true, rows: any[] = earned(prog), consented = true) => {
     const env: any = mockEnv({ user: signedIn ? LEARNER : null, rows });
     const writes: any[][] = [];
     const prepare = env.DB.prepare.bind(env.DB);
     env.DB.prepare = (sql: string) => {
       const st = prepare(sql);
+      // Programme registration with explicit consent (functions/api/_course-consent.js).
+      if (/FROM course_consents/.test(sql)) { const first = st.first.bind(st); st.first = async () => (consented ? { x: 1 } : await first()); }
       const bind = st.bind.bind(st);
       st.bind = (...a: any[]) => { if (/INSERT INTO progress/.test(sql)) writes.push(a); return bind(...a); };
       return st;
@@ -178,6 +180,13 @@ describe("POST /api/program-exam — recorded mode (programId + signed in)", () 
     expect(await res.json()).toEqual({ passed: true, score: 100, recorded: true });
     expect(writes).toHaveLength(1);
     expect(writes[0].slice(0, 3)).toEqual([LEARNER.id, PROG, 100]);
+  });
+
+  it("without the consent given at programme registration, nothing is graded into the account (409 consent_required)", async () => {
+    const { res, writes } = await run(exam(right), PROG, true, earned(prog), false);
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("consent_required");
+    expect(writes).toHaveLength(0);
   });
 
   it("a failing full exam records nothing and reveals only the boolean", async () => {

@@ -24,6 +24,7 @@ import Base from '../layouts/Base.astro';
   </section>
 
   <script>
+    import { askEnrolmentConsent } from '../lib/course-consent';
     // Protected JS hooks (Decision 10): #app, #join-form, #join-code, #join-out,
     // #create-form, #c-course, #c-name, #create-out, #cohort-list,
     // [data-roster], #roster, every id/selector below is unchanged from the
@@ -82,7 +83,9 @@ import Base from '../layouts/Base.astro';
         const out = document.getElementById('join-out');
         if (!code) return;
         out.textContent = 'Joining…';
-        const r = await api('/api/cohorts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'join', code }) });
+        // Joining enrols you in the cohort's course, so it asks the same explicit consent.
+        if (!(await askEnrolmentConsent())) { out.textContent = ''; return; }
+        const r = await api('/api/cohorts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'join', code, consent: true }) });
         if (r.ok && r.data.ok) {
           out.innerHTML = `<span class="text-ok font-semibold">Joined ${esc(r.data.cohortName || 'the cohort')}.</span> <a class="underline text-navy" href="/course/${esc(r.data.courseId)}" data-i18n="cohorts.opencourse">Open the course →</a>`;
         } else {

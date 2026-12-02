@@ -3,6 +3,8 @@ import { sessionNeedsMfa } from "./_trusted-device.js";
 import { verifySsoToken, safeSsoReturnPath } from "../../_sso.js";
 import { isAgeBlocked, startAgeCheck, hasAgeConfirmation, AGE_CHECK_EXISTING_ACCOUNTS, UNDER_AGE_MESSAGE } from "./_age.js";
 
+export const SSO_MAX_TOKEN_LIFETIME_MS = 10 * 60 * 1000;
+
 async function sha256Hex(input) {
   const bytes = new TextEncoder().encode(input);
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -45,6 +47,11 @@ export async function onRequestGet(context) {
   // other secret-holder would be accepted just as readily as one actually
   // minted by sikhi.io.
   if (payload.iss !== "sikhi.io") return fail("This sign-in link is invalid or expired.");
+
+  // sikhi.io mints 60-second tokens (verifySsoToken has already required a numeric,
+  // unexpired exp). Refuse anything valid for longer than 10 minutes, so the daily purge of used_sso_tokens (kept 1 day) can never let a
+  // still-valid token be replayed.
+  if (typeof payload.exp === "number" && payload.exp > Date.now() + SSO_MAX_TOKEN_LIFETIME_MS) return fail("This sign-in link is invalid or expired.");
 
   // One-time token consumption: a valid handoff must mint exactly one local
   // session, even before exp. A replay sees INSERT OR IGNORE change-count 0.
@@ -94,7 +101,7 @@ export async function onRequestGet(context) {
   const mfaEnrolled = await sessionNeedsMfa(env, request, user.id);
   await env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at, mfa_ok) VALUES (?,?,?,?)")
     .bind(sid, user.id, expires, mfaEnrolled ? 0 : 1).run();
-  await logEvent(env, user, "login", email, "sso:sikhi.io");
+  await logEvent(env, user, "login", user.id, "sso:sikhi.io", { subject: user.id, targetType: "account" });
 
   const location = mfaEnrolled ? `${base}/mfa.html` : dest;
   return new Response(null, {
