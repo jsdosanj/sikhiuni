@@ -200,7 +200,7 @@ export async function sendAuditAlert(env, action, summary) {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from, to: [env.AUDIT_ALERT_TO || "akaal@sikhi.io"],
+        from, to: [env.AUDIT_ALERT_TO || "akaal@sikhi.io"], reply_to: env.REPLY_TO || "akaal@sikhi.io",
         subject: `[SikhiUni security] ${action}`.slice(0, 160),
         text: `${summary}\n\nReview: https://sikhiuni.com/admin (Audit tab).\nThis is an automatic security alert.`,
       }),

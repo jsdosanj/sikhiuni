@@ -60,8 +60,67 @@ describe("POST /api/contact", () => {
     const send = vi.fn();
     vi.stubGlobal("fetch", send);
     const { env, inserts } = makeEnv();
-    const res = await post({ ...good, website: "http://spam.example" }, env);
+    const res = await post({ ...good, hp_trap_x: "http://spam.example" }, env);
     expect(res.status).toBe(200);
+    expect(inserts).toHaveLength(0);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("a value in the old `website` field is no longer treated as a bot (autofill could fill it)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const { env, inserts } = makeEnv();
+    await post({ ...good, website: "https://my-blog.example" }, env);
+    expect(inserts).toHaveLength(1);
+  });
+});
+
+describe("POST /api/contact, reports of illegal or harmful content (signed out)", () => {
+  const report = { topic: "report", name: "A Reader", email: "reader@example.com", url: "https://sikhiuni.com/course/x#forum", category: "harassment", message: "This post harasses another learner by name.", goodFaith: true };
+
+  it("stores a signed-out report with its category, URL and good-faith statement, and emails it", async () => {
+    const send = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", send);
+    const { env, inserts } = makeEnv();
+    const res = await post(report, env);
+    expect(res.status).toBe(200);
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0][4]).toBe("report:harassment");
+    expect(inserts[0][5]).toContain("URL: https://sikhiuni.com/course/x#forum");
+    expect(inserts[0][5]).toContain("Good-faith statement: confirmed");
+    const body = JSON.parse((send.mock.calls[0] as any[])[1].body);
+    expect(body.subject).toMatch(/^SikhiUni content report \(harassment\)/);
+    expect(body.reply_to).toBe("reader@example.com");
+  });
+
+  it("refuses a report without a URL, a known category or the good-faith statement", async () => {
+    const { env, inserts } = makeEnv();
+    expect((await post({ ...report, url: "" }, env)).status).toBe(400);
+    expect((await post({ ...report, category: "nonsense" }, env)).status).toBe(400);
+    expect((await post({ ...report, category: "constructor" }, env)).status).toBe(400);
+    expect((await post({ ...report, goodFaith: false }, env)).status).toBe(400);
+    expect((await post({ ...report, goodFaith: "yes" }, env)).status).toBe(400);
+    expect(inserts).toHaveLength(0);
+  });
+
+  it("allows name and email to be left out only for a child sexual abuse report, which is marked urgent", async () => {
+    const send = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", send);
+    const { env, inserts } = makeEnv();
+    expect((await post({ ...report, name: "", email: "" }, env)).status).toBe(400);
+    const res = await post({ ...report, name: "", email: "", category: "child_sexual_abuse" }, env);
+    expect(res.status).toBe(200);
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0][2]).toBeNull();
+    const body = JSON.parse((send.mock.calls[0] as any[])[1].body);
+    expect(body.subject).toMatch(/^URGENT /);
+    expect(body.reply_to).toBeUndefined();
+  });
+
+  it("the honeypot also drops reports", async () => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    const { env, inserts } = makeEnv();
+    expect((await post({ ...report, hp_trap_x: "x" }, env)).status).toBe(200);
     expect(inserts).toHaveLength(0);
     expect(send).not.toHaveBeenCalled();
   });

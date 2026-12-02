@@ -1,4 +1,14 @@
-Self-hosted fonts, all under the SIL Open Font License 1.1 (OFL):
+Self-hosted fonts under the SIL Open Font License 1.1 (OFL). The full licence text,
+with each family's copyright notice, is in the OFL-<Family>.txt file beside the fonts
+(OFL condition 2): OFL-NotoSansGurmukhi, OFL-NotoSerifGurmukhi, OFL-NotoNastaliqUrdu,
+OFL-SourceSerif4, OFL-Archivo, OFL-IBMPlexMono, OFL-Inter, OFL-ChakraPetch,
+OFL-JetBrainsMono, OFL-UnifrakturMaguntia.
+
+NOT OFL, licence to be confirmed by the owner (December 2026):
+  kingthings-spikeless.ttf ("University Gothic"), (C) 2005 Kingthings, no licence in the file.
+  it-cathdra-demo.otf ("IT Cathdra"), Indotype Foundry, "All rights reserved", a demo font.
+  VintageCollegeDept.ttf, fontsandfashion.com, "All Rights Reserved", a demo font, not referenced.
+
 
   Noto Sans Gurmukhi, Noto Serif Gurmukhi — © The Noto Project Authors
     https://github.com/notofonts/gurmukhi  (OFL-1.1)
@@ -10,6 +20,10 @@ Self-hosted fonts, all under the SIL Open Font License 1.1 (OFL):
     https://github.com/Omnibus-Type/Archivo  (OFL-1.1)
   IBM Plex Mono — © IBM
     https://github.com/IBM/plex  (OFL-1.1)
+  Inter, © The Inter Project Authors
+    https://github.com/rsms/inter  (OFL-1.1)
+  UnifrakturMaguntia, © j. 'mach' wust, © Peter Wiegel
+    (OFL-1.1, per the font's own metadata)
 
 woff2 subsets were retrieved from Google Fonts (which serves these OFL families).
 The OFL permits bundling and redistribution; full license: https://openfontlicense.org

@@ -5,6 +5,7 @@
 // written twice and drifting.
 
 import { welcomeTemplate } from "../../_email-templates.js";
+import { applyNewAccountDefaults } from "../_new-account-defaults.js";
 
 /**
  * INSERT a new user, carrying the marketing opt-in.
@@ -43,6 +44,7 @@ export async function insertUserWithOptin(env, { id, email, name, role, createdA
   const withOptin = build(["marketing_optin"], [optin]);
   try {
     await env.DB.prepare(withOptin.sql).bind(...withOptin.args).run();
+    await applyNewAccountDefaults(env, id);
     return { optinPersisted: true };
   } catch (e) {
     const message = (e && e.message) || String(e);
@@ -50,6 +52,7 @@ export async function insertUserWithOptin(env, { id, email, name, role, createdA
     console.log("[onboarding] users.marketing_optin missing — run the ALTER in schema.sql; continuing without it");
     const noOptin = build([], []);
     await env.DB.prepare(noOptin.sql).bind(...noOptin.args).run();
+    await applyNewAccountDefaults(env, id);
     return { optinPersisted: false };
   }
 }

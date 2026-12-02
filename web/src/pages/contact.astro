@@ -2,6 +2,8 @@
 import Base from '../layouts/Base.astro';
 // Public "Contact us" form. Posts to /api/contact, which stores the message and
 // emails akaal@sikhi.io with the sender as reply-to (functions/api/contact.js).
+// The same form takes reports of illegal or harmful content (topic "report",
+// /contact?topic=report) and complaints (topic "complaint"), with no account needed.
 // Page copy is English in markup; Base's auto-translate covers <main> for other
 // languages (no new dictionary keys needed here).
 const field = 'mt-2.5 w-full border border-line bg-surface px-4 py-3 font-sans text-[15px] text-ink outline-none focus:border-navy';
@@ -12,6 +14,7 @@ const label = 'block font-mono text-[10.5px] font-semibold uppercase tracking-[.
     <p class="eyebrow flex items-center gap-2.5 text-saffron-deep"><span aria-hidden="true" class="inline-block h-px w-6 bg-current opacity-50"></span>Contact</p>
     <h1 class="text-display-sm mt-3 text-navy">Contact us</h1>
     <p class="mt-4 max-w-[66ch] text-lg leading-[1.62] text-muted">Questions about your account, a course, a certificate, or working with us? Send a message and the team will reply by email. You can also write to <a class="underline" href="mailto:akaal@sikhi.io">akaal@sikhi.io</a>.</p>
+    <p class="mt-3 max-w-[66ch] text-[15px] leading-[1.6] text-ink">To report content that may be unlawful or harmful, choose <a class="underline" href="/contact?topic=report">Report content</a> below. You do not need an account. <a class="underline" href="/legal#moderation">How we handle reports</a>.</p>
 
     <div class="mt-9 flex flex-wrap gap-10">
       <div class="min-w-0 flex-[1_1_420px]">
@@ -30,16 +33,50 @@ const label = 'block font-mono text-[10.5px] font-semibold uppercase tracking-[.
               <option value="certificates">Certificates and verification</option>
               <option value="technical">Report a technical problem</option>
               <option value="partnerships">Partnerships and teaching</option>
+              <option value="accessibility">Accessibility problem</option>
+              <option value="report">Report content (illegal or harmful)</option>
+              <option value="complaint">Make a complaint (including about how we use your information)</option>
               <option value="other">Something else</option>
             </select>
           </label>
-          <label class={label}>Message
+          <div id="c-report" class="hidden space-y-5">
+            <label class={label}>Address (URL) of the content, or where on the site it is
+              <input id="c-url" name="url" type="text" maxlength="1000" autocomplete="off" placeholder="https://sikhiuni.com/..." class={field} style="border-radius:2px" />
+            </label>
+            <label class={label}>What kind of content is it?
+              <select id="c-category" name="category" class={field} style="border-radius:2px">
+                <option value="">Choose one…</option>
+                <option value="child_sexual_abuse">Child sexual abuse or exploitation</option>
+                <option value="intimate_image">Intimate image shared without consent</option>
+                <option value="impersonation">Impersonation of a real person</option>
+                <option value="terrorism">Terrorism or violent extremism</option>
+                <option value="suicide_self_harm">Encouraging or assisting suicide or self-harm</option>
+                <option value="threats_violence">Threats or incitement to violence</option>
+                <option value="hate">Hate against a group or person</option>
+                <option value="harassment">Harassment, stalking or abuse</option>
+                <option value="fraud">Fraud or scams</option>
+                <option value="privacy">Someone's personal information shared without their agreement</option>
+                <option value="drugs_weapons">Sale of drugs, weapons or other illegal goods</option>
+                <option value="copyright">Copyright or other intellectual property</option>
+                <option value="other_illegal">Other content that may be unlawful</option>
+                <option value="terms">Breaks the site rules but may not be unlawful</option>
+              </select>
+            </label>
+            <p id="c-report-note" class="font-sans text-[14px] leading-[1.55] text-muted">We use your name and email only to deal with your report and to tell you what we decided. For a report of child sexual abuse material you may leave them blank. If someone is in immediate danger, contact the police first.</p>
+          </div>
+          <label class={label}><span id="c-msg-label">Message</span>
             <textarea id="c-msg" name="message" rows="7" required minlength="10" maxlength="5000" class={field + ' leading-[1.6]'} style="border-radius:2px"></textarea>
           </label>
           <p id="c-count" class="-mt-3 text-right font-mono text-[11px] text-muted" aria-live="polite">0 / 5000</p>
+          <div id="c-goodfaith-row" class="hidden">
+            <label class="flex items-start gap-2.5 font-sans text-[14px] leading-[1.55] text-ink">
+              <input id="c-goodfaith" type="checkbox" class="mt-1" />
+              <span>I confirm that, to the best of my knowledge, the information in this report is accurate and complete, and that I am making it in good faith.</span>
+            </label>
+          </div>
           <!-- Honeypot: hidden from people and assistive tech; bots that fill it are dropped server-side. -->
           <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden">
-            <label>Leave this empty<input id="c-website" name="website" type="text" tabindex="-1" autocomplete="off" /></label>
+            <label>Leave this empty<input id="c-hp-trap-x" name="hp_trap_x" type="text" tabindex="-1" autocomplete="off" /></label>
           </div>
           <button id="c-send" type="submit" class="btn btn-primary">Send message</button>
         </form>
@@ -52,6 +89,7 @@ const label = 'block font-mono text-[10.5px] font-semibold uppercase tracking-[.
           <div class="border-b border-line py-3.5"><p class="text-[15px] leading-[1.55] text-ink"><strong>Didn't get a sign-up or reset code?</strong> Check your spam or junk folder, wait a minute, then use “Resend code”. If it still doesn't arrive, choose “Account or sign-in help” and tell us the email you used.</p></div>
           <div class="border-b border-line py-3.5"><p class="text-[15px] leading-[1.55] text-ink">Found an error in a course? The <a class="underline" href="/feedback">feedback form</a> lets you point to the exact course.</p></div>
           <div class="border-b border-line py-3.5"><p class="text-[15px] leading-[1.55] text-ink">Checking a certificate? Use <a class="underline" href="/verify">Verify a certificate</a>.</p></div>
+          <div class="border-b border-line py-3.5"><p class="text-[15px] leading-[1.55] text-ink">Unhappy with how we used your information or with a decision we made? Choose “Make a complaint”. We acknowledge complaints within 30 days and tell you the outcome. See <a class="underline" href="/legal#complaints">How to complain</a>.</p></div>
         </div>
       </div>
     </div>
@@ -65,6 +103,17 @@ const label = 'block font-mono text-[10.5px] font-semibold uppercase tracking-[.
     // Prefill for signed-in learners and from ?topic= (e.g. links from the sign-up page).
     const qTopic = new URLSearchParams(location.search).get('topic');
     if (qTopic && document.querySelector(`#c-topic option[value="${CSS.escape(qTopic)}"]`)) ($('c-topic') as any).value = qTopic;
+    // Report mode: extra fields, a good-faith statement, and name/email optional only for CSAM reports.
+    const isReport = () => ($('c-topic') as any).value === 'report';
+    const syncReport = () => {
+      const on = isReport();
+      document.getElementById('c-report')!.classList.toggle('hidden', !on);
+      document.getElementById('c-goodfaith-row')!.classList.toggle('hidden', !on);
+      document.getElementById('c-msg-label')!.textContent = on ? 'Why should it be removed? Explain what is wrong with it' : 'Message';
+      const qUrl = new URLSearchParams(location.search).get('url');
+      if (on && qUrl && !$('c-url').value) $('c-url').value = qUrl.slice(0, 1000);
+    };
+    $('c-topic').addEventListener('change', syncReport); syncReport();
     fetch('/api/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
       const u = d && d.user; if (!u) return;
       if (u.name && !$('c-name').value) $('c-name').value = u.name;
@@ -73,8 +122,16 @@ const label = 'block font-mono text-[10.5px] font-semibold uppercase tracking-[.
     const box = (tone: string, html: string) => `<div class="rounded-xl border-l-4 ${tone} bg-surface p-4 font-sans text-[15px]">${html}</div>`;
     document.getElementById('contact-form')!.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      const body = { name: $('c-name').value.trim(), email: $('c-email').value.trim(), topic: ($('c-topic') as any).value, message: msg.value.trim(), website: $('c-website').value };
-      if (!body.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) || body.message.length < 10) {
+      const body: any = { name: $('c-name').value.trim(), email: $('c-email').value.trim(), topic: ($('c-topic') as any).value, message: msg.value.trim(), hp_trap_x: $('c-hp-trap-x').value };
+      const report = isReport();
+      const anon = report && ($('c-category') as any).value === 'child_sexual_abuse';
+      if (report) {
+        body.url = $('c-url').value.trim(); body.category = ($('c-category') as any).value; body.goodFaith = $('c-goodfaith').checked;
+        if (!body.category || !body.url || !body.goodFaith || body.message.length < 10) {
+          out.innerHTML = box('border-saffron', 'Please give the address of the content, choose what kind it is, explain why (at least 10 characters) and tick the good-faith statement.'); return;
+        }
+      }
+      if (!anon && (!body.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) || body.message.length < 10)) {
         out.innerHTML = box('border-saffron', 'Please add your name, a valid email, and a message of at least 10 characters.'); return;
       }
       btn.disabled = true; btn.textContent = 'Sending…'; out.innerHTML = '';
@@ -85,7 +142,9 @@ const label = 'block font-mono text-[10.5px] font-semibold uppercase tracking-[.
         if (!r.ok) throw new Error(d.error || 'Could not send your message. Please try again.');
         const ref = d.reference ? ` Reference: <code>${esc(String(d.reference).slice(0, 10))}</code>.` : '';
         (document.getElementById('contact-form') as HTMLElement).outerHTML = d.notified
-          ? box('border-ok', `<strong>Thank you, ${esc(body.name)}.</strong> Your message has been sent. We'll reply to ${esc(body.email)}.${ref}`)
+          ? box('border-ok', report
+            ? `<strong>Thank you. We have received your report.</strong> We will look at it and act on it as quickly as we can${body.email ? `, and tell you at ${esc(body.email)} what we decided` : ''}.${ref}`
+            : `<strong>Thank you, ${esc(body.name)}.</strong> Your message has been sent. We'll reply to ${esc(body.email)}.${ref}`)
           : box('border-saffron', `<strong>Your message was saved,</strong> but the email notification did not go through. We'll still see it. If it's urgent, please also email <a class="underline" href="mailto:akaal@sikhi.io">akaal@sikhi.io</a>.${ref}`);
       } catch (e: any) {
         btn.disabled = false; btn.textContent = 'Send message';

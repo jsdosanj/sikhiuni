@@ -98,6 +98,7 @@ describe("the Panjabi version runs parallel to the English", () => {
     "terms", "accreditation", "privacy", "controller", "purposes", "other-sources", "religious-belief",
     "activity-timer", "messages", "logs", "recipients", "family-sign-in", "studio", "transfers", "retention",
     "deleting", "security", "children", "rights", "automated", "privacy-changes", "cookies",
+    "parental-controls", "complaints", "do-not-track", "moderation", "dsa-contact", "grievance-officer",
   ].map((id) => [id, `pa-${id}`]);
   pairs.push(["about-policy", "pa-operator"]);
   it.each(pairs)("#%s has a Panjabi counterpart #%s", (en, pa) => {
@@ -133,7 +134,12 @@ describe("facts in the notice match the code", () => {
     const heartbeat = readFileSync("functions/api/activity/heartbeat.js", "utf8");
     expect(heartbeat).toContain("const MAX_SECONDS_PER_REQUEST = 120;");
     expect(heartbeat).toContain("activityTimerOn(env, user.id)");
-    expect(readFileSync("functions/api/activity/_prefs.js", "utf8")).toContain("export const ACTIVITY_TIMER_DEFAULT = true;");
+    // New accounts start with the timer off (Children's Code); accounts made before keep it on.
+    const prefs = readFileSync("functions/api/activity/_prefs.js", "utf8");
+    expect(prefs).toContain("export const ACTIVITY_TIMER_DEFAULT = false;");
+    expect(prefs).toContain("export const ACTIVITY_TIMER_EXISTING_ACCOUNT = true;");
+    expect(english).toContain("New accounts start with the timer off");
+    expect(english).not.toContain("The timer is on unless you switch it off");
     expect(english).toContain("(at most 120 at a time)");
     expect(english).toContain("You can switch it off at any time under Activity timer on your Profile page");
     expect(english).toContain("a button to delete your stored activity history");

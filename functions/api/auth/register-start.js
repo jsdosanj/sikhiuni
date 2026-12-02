@@ -116,10 +116,12 @@ export async function onRequestPost(context) {
   let body;
   try { body = await request.json(); } catch { return json({ error: "bad request" }, 400); }
 
-  // Hidden honeypot field (`website`): a real sign-up form never fills it. Answer
+  // Hidden honeypot field (`hp_trap_x`, a deliberately non-semantic name: an
+  // autofill-matching name such as `website` could be filled by a real person's
+  // browser and drop a genuine sign-up). A real sign-up form never fills it. Answer
   // exactly as a successful first step would and create nothing, and record a
   // low-severity trap off the response path.
-  if (typeof body?.website === "string" && body.website.trim()) {
+  if (typeof body?.hp_trap_x === "string" && body.hp_trap_x.trim()) {
     const trap = recordTrap(env, request, { severity: "low", kind: "hidden_field", path: "/api/auth/register-start" });
     if (context.waitUntil) context.waitUntil(trap); else trap.catch(() => {});
     const email = String(body?.email || "").trim().toLowerCase();

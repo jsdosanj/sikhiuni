@@ -1,6 +1,6 @@
 import { json, getUser, logEvent, isCourseTeacher, readCookie, sessionCookie } from "./_lib.js";
 import { cleanName, cleanCountry, cleanLanguages } from "./_profile-options.js";
-import { activityTimerOn, ACTIVITY_TIMER_DEFAULT } from "./activity/_prefs.js";
+import { activityTimerOn } from "./activity/_prefs.js";
 
 // ── Sliding session renewal (2026-09-06) ────────────────────────────────────
 // A fixed 30-day cookie signs an active daily user out every 30 days for no
@@ -61,8 +61,9 @@ export async function onRequestGet({ request, env }) {
     unreadNotifications = (n && n.n) || 0;
   } catch { unreadNotifications = 0; }
   // The learner's activity-timer switch, so the page script knows whether to run.
-  let activityTimer = ACTIVITY_TIMER_DEFAULT;
-  try { activityTimer = await activityTimerOn(env, user.id); } catch { activityTimer = ACTIVITY_TIMER_DEFAULT; }
+  // If the switch cannot be read, the page does not count (privacy-protective default).
+  let activityTimer = false;
+  try { activityTimer = await activityTimerOn(env, user.id); } catch { activityTimer = false; }
   // Renewal is best-effort: a failure here must not break the session read
   // that every page depends on.
   let renewed = null;

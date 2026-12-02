@@ -926,7 +926,7 @@ const label = 'block font-mono text-[10.5px] font-semibold uppercase tracking-[.
       if (mb) mb.addEventListener('click', async () => { await api('/api/messaging-settings', { courseId, action: 'mute', userId: (document.getElementById('mute-u') as HTMLSelectElement).value }); renderMessaging(learners); });
       box.querySelectorAll<HTMLElement>('[data-unmute]').forEach((b) => b.addEventListener('click', async () => { await api('/api/messaging-settings', { courseId, action: 'unmute', userId: b.dataset.unmute }); renderMessaging(learners); }));
       box.querySelectorAll<HTMLElement>('[data-resolve]').forEach((b) => b.addEventListener('click', async () => {
-        await api('/api/messages', { action: 'resolve', reportId: b.dataset.resolve, hideMessage: b.dataset.hide === '1' }); renderMessaging(learners);
+        await api('/api/messages', { action: 'resolve', reportId: b.dataset.resolve, hideMessage: b.dataset.hide === '1', reason: b.dataset.hide === '1' ? (prompt('Reason for hiding this message. The sender is sent this reason.') || '') : '' }); renderMessaging(learners);
       }));
     }
 

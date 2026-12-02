@@ -9,6 +9,17 @@ import { schemaOnce } from "./_schema-once.js";
 export const DEFAULT_SETTINGS = { forums_enabled: 1, forum_locked: 0, dms_enabled: 1, dm_starters: "learners", teachers_read_dms: 0, filter_enabled: 1 };
 export const FORUM_CATEGORIES = ["general", "qa", "announcements"];
 
+// Messages between learners (Children's Code standard 7, high-privacy defaults; UK GDPR
+// Art. 25(1A)). A learner's own switch, separate from the course settings above:
+// "Messages with classmates". It governs conversations where neither person teaches the
+// course. A conversation with a teacher of the course is not affected.
+//   - A new account starts with it OFF: _new-account-defaults.js writes a dm_prefs row
+//     with PEER_DMS_NEW_ACCOUNT when the account is created.
+//   - No row means an account made before that change, which keeps the behaviour it
+//     always had (on), so nothing changes for existing accounts until they choose.
+export const PEER_DMS_NEW_ACCOUNT = 0;
+export const PEER_DMS_EXISTING_ACCOUNT = 1;
+
 export function ensureMessaging(env) {
   return schemaOnce(env.DB, "messaging", async () => {
     const run = (q) => env.DB.prepare(q).run();
@@ -26,7 +37,21 @@ export function ensureMessaging(env) {
     await run("CREATE TABLE IF NOT EXISTS dm_reports (id TEXT PRIMARY KEY, message_id TEXT NOT NULL, conversation_id TEXT NOT NULL, course_id TEXT NOT NULL, reporter_id TEXT NOT NULL, " +
       "reason TEXT, status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL, resolved_by TEXT, resolved_at INTEGER, UNIQUE (message_id, reporter_id))");
     await run("CREATE TABLE IF NOT EXISTS forum_subscriptions (user_id TEXT NOT NULL, thread_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, thread_id))");
+    await run("CREATE TABLE IF NOT EXISTS dm_prefs (user_id TEXT PRIMARY KEY, peer_dms INTEGER NOT NULL, updated_at INTEGER NOT NULL)");
   });
+}
+
+/** True when this person takes part in messages with other learners. */
+export async function peerDmsOn(env, userId) {
+  await ensureMessaging(env);
+  const row = await env.DB.prepare("SELECT peer_dms FROM dm_prefs WHERE user_id=?").bind(userId).first();
+  return row ? row.peer_dms === 1 : PEER_DMS_EXISTING_ACCOUNT === 1;
+}
+
+export async function setPeerDms(env, userId, on) {
+  await ensureMessaging(env);
+  await env.DB.prepare("INSERT INTO dm_prefs (user_id, peer_dms, updated_at) VALUES (?,?,?) " +
+    "ON CONFLICT(user_id) DO UPDATE SET peer_dms=excluded.peer_dms, updated_at=excluded.updated_at").bind(userId, on ? 1 : 0, Date.now()).run();
 }
 
 export async function getSettings(env, courseId) {

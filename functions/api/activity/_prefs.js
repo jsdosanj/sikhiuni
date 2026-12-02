@@ -2,10 +2,14 @@ import { schemaOnce } from "../_schema-once.js";
 
 // The daily activity timer's per-user switch (owner request, 2 December 2026).
 //
-// No row means the default. The default stays ON (disclosed in the privacy
-// notice); flip ACTIVITY_TIMER_DEFAULT to false to make the timer opt-in for
-// everyone who has not chosen. A saved choice always wins over the default.
-export const ACTIVITY_TIMER_DEFAULT = true;
+// Children's Code standard 7 (high-privacy defaults; UK GDPR Art. 25(1A)): the timer
+// is OFF by default for new accounts. ACTIVITY_TIMER_DEFAULT is the setting a new
+// account starts with; _new-account-defaults.js writes it as a row when the account
+// is created. No row means an account made before that change, which keeps the
+// behaviour it was told about when it signed up (on) until its owner chooses.
+// A saved choice always wins.
+export const ACTIVITY_TIMER_DEFAULT = false;
+export const ACTIVITY_TIMER_EXISTING_ACCOUNT = true;
 
 export function ensureActivityPrefs(env) {
   return schemaOnce(env.DB, "activity_prefs", () => env.DB.prepare(
@@ -17,7 +21,7 @@ export function ensureActivityPrefs(env) {
 export async function activityTimerOn(env, userId) {
   await ensureActivityPrefs(env);
   const row = await env.DB.prepare("SELECT enabled FROM activity_prefs WHERE user_id = ?").bind(userId).first();
-  return row ? row.enabled === 1 : ACTIVITY_TIMER_DEFAULT;
+  return row ? row.enabled === 1 : ACTIVITY_TIMER_EXISTING_ACCOUNT;
 }
 
 export async function setActivityTimer(env, userId, enabled) {

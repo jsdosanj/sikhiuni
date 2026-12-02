@@ -22,6 +22,7 @@ const STATIC_PATHS: [string, string][] = [
   ['/teach', '0.5'],
   ['/ai-policy', '0.3'],
   ['/legal', '0.3'],
+  ['/accessibility', '0.3'],
 ];
 
 // The homepage entry carries the brand images (Google image-sitemap extension)

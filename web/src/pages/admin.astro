@@ -315,7 +315,10 @@ import Base from '../layouts/Base.astro';
             </div>`).join('')}</div>` : '<div class="rounded-xl bg-surface p-4 text-muted">Nothing waiting for moderation.</div>';
           panel.querySelectorAll('[data-decide]').forEach((b) => b.addEventListener('click', () => {
             const key = b.closest('[data-key]').dataset.key;
-            api('/api/admin/uploads', { method: 'POST', body: JSON.stringify({ key, action: b.dataset.decide }) }).then(({ ok }) => { if (ok) draw(); else window.suToast('Could not decide.', 'error'); });
+            // Rejecting tells the uploader why (statement of reasons, functions/api/_moderation.js).
+            let reason = '';
+            if (b.dataset.decide === 'reject') { const r = prompt('Reason for removing this file. The uploader is sent this reason.'); if (r === null) return; reason = r; }
+            api('/api/admin/uploads', { method: 'POST', body: JSON.stringify({ key, action: b.dataset.decide, reason }) }).then(({ ok }) => { if (ok) draw(); else window.suToast('Could not decide.', 'error'); });
           }));
         });
       }
@@ -333,7 +336,10 @@ import Base from '../layouts/Base.astro';
             </div>`).join('')}</div>` : '<div class="rounded-xl bg-surface p-4 text-muted">No open reports.</div>';
           panel.querySelectorAll('[data-report-action]').forEach((b) => b.addEventListener('click', () => {
             const id = b.closest('[data-msg]').dataset.msg;
-            api('/api/discussions/moderate', { method: 'POST', body: JSON.stringify({ id, action: b.dataset.reportAction }) }).then(({ ok }) => { if (ok) draw(); else window.suToast('Could not update.', 'error'); });
+            // Hiding tells the author why (statement of reasons, functions/api/_moderation.js).
+            let reason = '';
+            if (b.dataset.reportAction === 'hide') { const r = prompt('Reason for hiding this post. The author is sent this reason.'); if (r === null) return; reason = r; }
+            api('/api/discussions/moderate', { method: 'POST', body: JSON.stringify({ id, action: b.dataset.reportAction, reason }) }).then(({ ok }) => { if (ok) draw(); else window.suToast('Could not update.', 'error'); });
           }));
         });
       }

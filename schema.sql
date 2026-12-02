@@ -579,3 +579,17 @@ CREATE INDEX IF NOT EXISTS idx_honeypot_events_hash_ts ON honeypot_events (ip_ha
 CREATE INDEX IF NOT EXISTS idx_honeypot_events_ts ON honeypot_events (created_at);
 CREATE TABLE IF NOT EXISTS honeypot_blocks (ip_hash TEXT PRIMARY KEY, until INTEGER NOT NULL, reason TEXT, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_honeypot_blocks_until ON honeypot_blocks (until);
+
+-- Compliance, December 2026 (migrations/0036_children_defaults_moderation.sql).
+-- dm_prefs: a learner's "Messages with classmates" switch. A new account gets a row
+-- with peer_dms=0 when it is made (functions/api/_new-account-defaults.js); no row
+-- means an account made before that change, which keeps its old behaviour (on).
+CREATE TABLE IF NOT EXISTS dm_prefs (user_id TEXT PRIMARY KEY, peer_dms INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+-- moderation_decisions: what a teacher or administrator removed, why, and who decided,
+-- for the statement of reasons sent to the affected person (functions/api/_moderation.js).
+-- user_id is the person whose content was removed. Deleted with their account.
+CREATE TABLE IF NOT EXISTS moderation_decisions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, target TEXT, course_id TEXT, ground TEXT NOT NULL, reason TEXT NOT NULL, decided_by TEXT, decided_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_moderation_decisions_user ON moderation_decisions(user_id, decided_at);
+-- rules_reminders: when the 90-day reminder of the rules was last shown on the
+-- dashboard (functions/api/account/rules-reminder.js). Deleted with the account.
+CREATE TABLE IF NOT EXISTS rules_reminders (user_id TEXT PRIMARY KEY, shown_at INTEGER NOT NULL);

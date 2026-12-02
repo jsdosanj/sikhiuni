@@ -90,6 +90,7 @@ import { onRequestGet as certGet, onRequestPost as certPost } from "./functions/
 import { onRequestGet as enrollmentsGet, onRequestPost as enrollmentsPost } from "./functions/api/enrollments.js";
 import { onRequestGet as accountExportGet } from "./functions/api/account/export.js";
 import { onRequestGet as accountActivityGet, onRequestPost as accountActivityPost } from "./functions/api/account/activity.js";
+import { onRequestGet as rulesReminderGet, onRequestPost as rulesReminderPost } from "./functions/api/account/rules-reminder.js";
 import { onRequestGet as coursePoliciesGet, onRequestPost as coursePoliciesPost } from "./functions/api/course-policies.js";
 import { onRequestGet as journalGet, onRequestPost as journalPost } from "./functions/api/journal.js";
 import { onRequestGet as glossaryGet, onRequestPost as glossaryPost } from "./functions/api/glossary.js";
@@ -198,6 +199,7 @@ const routes = {
   "/api/enrollments": { GET: enrollmentsGet, POST: enrollmentsPost },
   "/api/account/export": { GET: accountExportGet },
   "/api/account/activity": { GET: accountActivityGet, POST: accountActivityPost },
+  "/api/account/rules-reminder": { GET: rulesReminderGet, POST: rulesReminderPost },
   "/api/course-policies": { GET: coursePoliciesGet, POST: coursePoliciesPost },
   "/api/journal": { GET: journalGet, POST: journalPost },
   "/api/glossary": { GET: glossaryGet, POST: glossaryPost },
@@ -249,6 +251,7 @@ const RATE_LIMITS = {
   "/api/feedback": { limit: 15, window: 60 },
   "/api/contact": { limit: 5, window: 600 },  // public form that sends mail: 5 per IP per 10 min
   "/api/account/activity": { limit: 5, window: 60 },  // sign out everywhere
+  "/api/account/rules-reminder": { limit: 10, window: 60 },  // records that the 90-day rules reminder was shown
   "/api/activity/settings": { limit: 20, window: 60 },  // activity timer switch and history delete
   "/api/course-policies": { limit: 30, window: 60 },
   "/api/journal": { limit: 20, window: 60 },

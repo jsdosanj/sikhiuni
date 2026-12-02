@@ -1,4 +1,5 @@
 import { json, requireMfa, logEvent, parseBody } from "../_lib.js";
+import { recordRemoval } from "../_moderation.js";
 
 const EXT_FOR_TYPE = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
 
@@ -20,11 +21,12 @@ export async function onRequestGet({ request, env }) {
   return json({ pending: pending || [], recent: recent || [] });
 }
 
-// POST /api/admin/uploads { key, action: 'approve'|'reject' }
+// POST /api/admin/uploads { key, action: 'approve'|'reject', reason?, ground? }
 // approve: photo+profile context copies to the public media/teachers/ prefix and
 //   sets teacher_profiles.photo_key; everything else (pdf/video course material)
 //   just flips status (served only via /api/asset, never copied to a public prefix).
-// reject: deletes both the R2 object and the registry row.
+// reject: deletes both the R2 object and the registry row, and tells the uploader
+//   why (statement of reasons, _moderation.js).
 export async function onRequestPost({ request, env }) {
   const { user, error } = await requireMfa(env, request, ["admin"]);
   if (error) return error;
@@ -41,6 +43,7 @@ export async function onRequestPost({ request, env }) {
     await env.MEDIA.delete(b.key).catch(() => {});
     await env.DB.prepare("DELETE FROM media_objects WHERE key=?").bind(b.key).run();
     await logEvent(env, user, "media_rejected", b.key, media.kind);
+    await recordRemoval(env, { userId: media.owner_id, kind: "upload", target: media.kind, ground: b.ground, reason: b.reason, actor: user });
     return json({ ok: true });
   }
 

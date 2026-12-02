@@ -83,6 +83,10 @@ export async function onRequestGet({ request, env }) {
     activity_timer: await all("SELECT enabled, updated_at FROM activity_prefs WHERE user_id=?", user.id),
     course_consents: await all("SELECT kind, target_id, wording, version, consented_at FROM course_consents WHERE user_id=?", user.id),
     age_confirmation: await all("SELECT floor, confirmed_at FROM age_confirmations WHERE user_id=?", user.id),
+    // Compliance, December 2026.
+    messages_with_classmates: await all("SELECT peer_dms, updated_at FROM dm_prefs WHERE user_id=?", user.id),
+    moderation_decisions: await all("SELECT kind, course_id, ground, reason, decided_at FROM moderation_decisions WHERE user_id=?", user.id),
+    rules_reminder: await all("SELECT shown_at FROM rules_reminders WHERE user_id=?", user.id),
     announcements_written: await all("SELECT course_id, title, body, created_at FROM announcements WHERE author_id=?", user.id),
     cohorts_owned: await all("SELECT id, course_id, name, created_at FROM cohorts WHERE owner_id=?", user.id),
     archive_requests: await all("SELECT course_id, reason, status, requested_at, decided_at FROM course_archive_requests WHERE teacher_id=?", user.id),

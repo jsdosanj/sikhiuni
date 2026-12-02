@@ -259,7 +259,7 @@ describe("canary use blocks for 7 days", () => {
 });
 
 describe("hidden form fields silently drop the submission and record a low event", () => {
-  it("contact: a filled website field looks like success, stores and sends nothing", async () => {
+  it("contact: a filled hp_trap_x field looks like success, stores and sends nothing", async () => {
     const { onRequestPost } = await import("../functions/api/contact.js");
     const db = makeDB();
     const feedbackInserts: any[] = [];
@@ -272,7 +272,7 @@ describe("hidden form fields silently drop the submission and record a low event
     const send = vi.fn();
     vi.stubGlobal("fetch", send);
     const promises: Promise<any>[] = [];
-    const request = req("/api/contact", { method: "POST", headers: { "CF-Connecting-IP": "192.0.2.40" }, body: JSON.stringify({ name: "x", email: "x@y.z", message: "hello there", website: "http://spam.example" }) });
+    const request = req("/api/contact", { method: "POST", headers: { "CF-Connecting-IP": "192.0.2.40" }, body: JSON.stringify({ name: "x", email: "x@y.z", message: "hello there", hp_trap_x: "http://spam.example" }) });
     const res = await onRequestPost({ request, env: { DB, CONTACT_RESEND_API_KEY: "k", HONEYPOT_TEST_SALT: "s" }, waitUntil: (p: any) => promises.push(p) } as any);
     await Promise.all(promises);
     expect(res.status).toBe(200);
@@ -281,7 +281,7 @@ describe("hidden form fields silently drop the submission and record a low event
     expect(db.events[0].severity).toBe("low");
     expect(db.events[0].kind).toBe("hidden_field");
   });
-  it("register-start: a filled website field answers like success and creates nothing", async () => {
+  it("register-start: a filled hp_trap_x field answers like success and creates nothing", async () => {
     const { onRequestPost } = await import("../functions/api/auth/register-start.js");
     const db = makeDB();
     const writes: string[] = [];
@@ -292,7 +292,7 @@ describe("hidden form fields silently drop the submission and record a low event
       },
     };
     const promises: Promise<any>[] = [];
-    const request = req("/api/auth/register-start", { method: "POST", headers: { "CF-Connecting-IP": "192.0.2.41" }, body: JSON.stringify({ username: "spammer", email: "s@p.am", website: "filled" }) });
+    const request = req("/api/auth/register-start", { method: "POST", headers: { "CF-Connecting-IP": "192.0.2.41" }, body: JSON.stringify({ username: "spammer", email: "s@p.am", hp_trap_x: "filled" }) });
     const res = await onRequestPost({ request, env: { DB, HONEYPOT_TEST_SALT: "s" }, waitUntil: (p: any) => promises.push(p) } as any);
     await Promise.all(promises);
     expect(res.status).toBe(200);
@@ -303,15 +303,28 @@ describe("hidden form fields silently drop the submission and record a low event
 });
 
 describe("the sign-up and contact forms carry a hidden honeypot field", () => {
-  it("login.astro sign-up has a visually-hidden website input sent in the payload", () => {
+  // The field name must not be one browser autofill recognises (such as "website"),
+  // or a real person's browser could fill it and their submission would be dropped.
+  it("login.astro sign-up has a visually-hidden hp_trap_x input sent in the payload", () => {
     const src = readFileSync("web/src/pages/login.astro", "utf8");
-    expect(src).toMatch(/id="reg-website" name="website"[^>]*tabindex="-1"[^>]*autocomplete="off"/);
+    expect(src).toMatch(/id="reg-hp-trap-x" name="hp_trap_x"[^>]*tabindex="-1"[^>]*autocomplete="off"/);
     expect(src).toContain("left:-10000px");
-    expect(src).toContain("website: (document.getElementById('reg-website')");
+    expect(src).toContain("hp_trap_x: (document.getElementById('reg-hp-trap-x')");
+    expect(src).not.toMatch(/name="website"|reg-website/);
   });
-  it("contact.astro keeps its hidden website input", () => {
+  it("contact.astro keeps its hidden hp_trap_x input", () => {
     const src = readFileSync("web/src/pages/contact.astro", "utf8");
-    expect(src).toMatch(/name="website"[^>]*tabindex="-1"/);
+    expect(src).toMatch(/id="c-hp-trap-x" name="hp_trap_x"[^>]*tabindex="-1"[^>]*autocomplete="off"/);
+    expect(src).toContain("hp_trap_x: $('c-hp-trap-x').value");
+    expect(src).not.toMatch(/name="website"|c-website/);
+  });
+  it("the server checks only the non-semantic name: a value in `website` is a normal field", async () => {
+    const contact = readFileSync("functions/api/contact.js", "utf8");
+    const register = readFileSync("functions/api/auth/register-start.js", "utf8");
+    expect(contact).toContain('export const HONEYPOT_FIELD = "hp_trap_x";');
+    expect(contact).not.toMatch(/b\.website/);
+    expect(register).toContain("body?.hp_trap_x");
+    expect(register).not.toMatch(/body\?\.website/);
   });
 });
 

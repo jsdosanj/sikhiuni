@@ -1,7 +1,8 @@
 import { json, getUser, newId, logEvent } from "./_lib.js";
 import { canTeach, isEnrolled, validCourseId, cleanText } from "./_course-auth.js";
-import { ensureMessaging, getSettings, isMuted, isBlocked, filterText, pairKey } from "./_messaging.js";
+import { ensureMessaging, getSettings, isMuted, isBlocked, filterText, pairKey, peerDmsOn, setPeerDms } from "./_messaging.js";
 import { notify } from "./_notify.js";
+import { recordRemoval } from "./_moderation.js";
 
 // C18 classmate direct messages (plan "Messaging design", approved 2026-11-11).
 // - Only between members (enrolled learners or teachers) of the same course, where DMs are on.
@@ -13,6 +14,10 @@ import { notify } from "./_notify.js";
 //   learners are told). Admins, and teachers of the course, see reported messages.
 // - Plain text, length-capped, filtered per course settings; every action is audited
 //   without the message text.
+// - Messages between two learners (neither teaches the course) also need BOTH people's
+//   own "Messages with classmates" switch on (_messaging.js peerDmsOn). New accounts
+//   start with it off (Children's Code high-privacy default); a conversation with a
+//   teacher of the course does not need it.
 //
 // GET  /api/messages                      my conversations (requests in/out, accepted)
 // GET  /api/messages?conversation=ID      messages in one conversation
@@ -23,7 +28,8 @@ import { notify } from "./_notify.js";
 // POST /api/messages { action:"accept"|"decline", conversationId }
 // POST /api/messages { action:"block"|"unblock", userId }
 // POST /api/messages { action:"report", messageId, reason? }
-// POST /api/messages { action:"resolve", reportId, hideMessage? }   (teacher of the course | admin)
+// POST /api/messages { action:"resolve", reportId, hideMessage?, reason? }   (teacher of the course | admin)
+// POST /api/messages { action:"set_peer_dms", enabled }   my "Messages with classmates" switch
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_REQUESTS_PER_DAY = 20;
@@ -33,6 +39,13 @@ async function isMember(env, userId, courseId) {
   return (await canTeach(env, u, courseId)) || (await isEnrolled(env, u, courseId));
 }
 const nameOf = async (env, id) => { const u = await env.DB.prepare("SELECT name FROM users WHERE id=?").bind(id).first(); return (u && u.name) || "A classmate"; };
+
+/** A conversation between two learners: neither person teaches the course. */
+async function isPeerPair(env, courseId, a, b) {
+  return !(await canTeach(env, { id: a, role: null }, courseId)) && !(await canTeach(env, { id: b, role: null }, courseId));
+}
+const PEER_OFF_SELF = "Messages with classmates are off for your account. You can switch them on at the top of your Messages page. You can still message the teachers of your course.";
+const PEER_OFF_OTHER = "This person is not taking messages from classmates.";
 
 /** Who may read this conversation, and as what. */
 async function viewerRole(env, user, c) {
@@ -81,15 +94,22 @@ export async function onRequestGet({ request, env }) {
     const teach = await canTeach(env, user, classmatesOf);
     if (!s.dms_enabled) return json({ classmates: [], reason: "Direct messages are off in this course." });
     if (s.dm_starters === "teachers" && !teach) return json({ classmates: [], reason: "In this course, only teachers can start a conversation." });
+    // A learner sees other learners only when both have "Messages with classmates" on;
+    // teachers of the course are always listed, and a teacher sees every learner.
+    const peersAllowed = teach || (await peerDmsOn(env, user.id));
     const { results } = await env.DB.prepare(
-      "SELECT u.id, u.name, 'learner' AS role FROM enrollments e JOIN users u ON u.id=e.user_id WHERE e.kind='course' AND e.target_id=? AND u.id<>? " +
-      "UNION SELECT u.id, u.name, 'teacher' AS role FROM course_teachers t JOIN users u ON u.id=t.user_id WHERE t.course_id=? AND u.id<>? LIMIT 2000"
+      "SELECT u.id, u.name, 'learner' AS role, COALESCE(p.peer_dms, 1) AS peer FROM enrollments e JOIN users u ON u.id=e.user_id LEFT JOIN dm_prefs p ON p.user_id=u.id " +
+      "WHERE e.kind='course' AND e.target_id=? AND u.id<>? " +
+      "UNION SELECT u.id, u.name, 'teacher' AS role, 1 AS peer FROM course_teachers t JOIN users u ON u.id=t.user_id WHERE t.course_id=? AND u.id<>? LIMIT 2000"
     ).bind(classmatesOf, user.id, classmatesOf, user.id).all();
+    const reachable = (results || []).filter((r) => r.role === "teacher" || teach || (peersAllowed && r.peer === 1));
     const blocks = (await env.DB.prepare("SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id=? OR blocked_id=?").bind(user.id, user.id).all()).results || [];
     const hidden = new Set(blocks.map((b) => (b.blocker_id === user.id ? b.blocked_id : b.blocker_id)));
     const seen = new Map();
-    for (const r of results || []) if (!hidden.has(r.id) && (!seen.has(r.id) || r.role === "teacher")) seen.set(r.id, { id: r.id, name: r.name || "Learner", role: r.role });
-    return json({ classmates: [...seen.values()].sort((a, b) => a.name.localeCompare(b.name)) });
+    for (const r of reachable) if (!hidden.has(r.id) && (!seen.has(r.id) || r.role === "teacher")) seen.set(r.id, { id: r.id, name: r.name || "Learner", role: r.role });
+    const out = { classmates: [...seen.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+    if (!peersAllowed) out.reason = "Messages with classmates are off for your account, so only teachers are listed. You can switch them on at the top of this page.";
+    return json(out);
   }
 
   const reportsOf = sp.get("reports");
@@ -126,7 +146,7 @@ export async function onRequestGet({ request, env }) {
   });
   const blocked = ((await env.DB.prepare("SELECT b.blocked_id AS id, u.name FROM user_blocks b LEFT JOIN users u ON u.id=b.blocked_id WHERE b.blocker_id=?").bind(user.id).all()).results || [])
     .map((r) => ({ id: r.id, name: r.name || "Learner" }));
-  return json({ conversations, blocked });
+  return json({ conversations, blocked, peerDms: await peerDmsOn(env, user.id) });
 }
 
 async function checkBody(env, s, raw) {
@@ -143,6 +163,13 @@ export async function onRequestPost({ request, env }) {
   if (!b || typeof b !== "object") return json({ error: "bad request" }, 400);
   await ensureMessaging(env);
   const now = Date.now();
+
+  if (b.action === "set_peer_dms") {
+    if (typeof b.enabled !== "boolean") return json({ error: "enabled must be true or false" }, 400);
+    await setPeerDms(env, user.id, b.enabled);
+    await logEvent(env, user, b.enabled ? "peer_dms_on" : "peer_dms_off", user.id, null, { subject: user.id, targetType: "account" });
+    return json({ ok: true, peerDms: b.enabled });
+  }
 
   if (b.action === "block" || b.action === "unblock") {
     const other = String(b.userId || "").slice(0, 64);
@@ -168,6 +195,10 @@ export async function onRequestPost({ request, env }) {
     if (s.dm_starters === "teachers" && !(await canTeach(env, user, courseId))) return json({ error: "In this course, only teachers can start a conversation." }, 403);
     if (await isMuted(env, courseId, user.id)) return json({ error: "Your teacher has paused your messages in this course." }, 403);
     if (await isBlocked(env, user.id, to)) return json({ error: "You can't message this person." }, 403);
+    if (await isPeerPair(env, courseId, user.id, to)) {
+      if (!(await peerDmsOn(env, user.id))) return json({ error: PEER_OFF_SELF }, 403);
+      if (!(await peerDmsOn(env, to))) return json({ error: PEER_OFF_OTHER }, 403);
+    }
     const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM dm_conversations WHERE requester_id=? AND created_at>?").bind(user.id, now - DAY).first();
     if (recent && recent.n >= MAX_REQUESTS_PER_DAY) return json({ error: "You've sent a lot of requests today. Please try again tomorrow." }, 429);
     const chk = await checkBody(env, s, b.body);
@@ -199,7 +230,11 @@ export async function onRequestPost({ request, env }) {
     const r = await env.DB.prepare("SELECT * FROM dm_reports WHERE id=?").bind(String(b.reportId || "")).first();
     if (!r) return json({ error: "not found" }, 404);
     if (!(await canTeach(env, user, r.course_id))) return json({ error: "forbidden" }, 403);
-    if (b.hideMessage) await env.DB.prepare("UPDATE dm_messages SET hidden=1 WHERE id=?").bind(r.message_id).run();
+    if (b.hideMessage) {
+      await env.DB.prepare("UPDATE dm_messages SET hidden=1 WHERE id=?").bind(r.message_id).run();
+      const m = await env.DB.prepare("SELECT sender_id FROM dm_messages WHERE id=?").bind(r.message_id).first();
+      if (m) await recordRemoval(env, { userId: m.sender_id, kind: "message", target: r.message_id, courseId: r.course_id, ground: b.ground, reason: b.reason, actor: user });
+    }
     await env.DB.prepare("UPDATE dm_reports SET status='resolved', resolved_by=?, resolved_at=? WHERE message_id=? AND status='open'").bind(user.id, now, r.message_id).run();
     await logEvent(env, user, "dm_report_resolved", r.conversation_id, b.hideMessage ? "hidden" : "kept", { targetType: "conversation" });
     return json({ ok: true });
@@ -222,6 +257,10 @@ export async function onRequestPost({ request, env }) {
     if (!s.dms_enabled) return json({ error: "Direct messages are off in this course." }, 403);
     if (await isMuted(env, c.course_id, user.id)) return json({ error: "Your teacher has paused your messages in this course." }, 403);
     if (await isBlocked(env, user.id, other)) return json({ error: "You can't message this person." }, 403);
+    if (await isPeerPair(env, c.course_id, user.id, other)) {
+      if (!(await peerDmsOn(env, user.id))) return json({ error: PEER_OFF_SELF }, 403);
+      if (!(await peerDmsOn(env, other))) return json({ error: PEER_OFF_OTHER }, 403);
+    }
     const chk = await checkBody(env, s, b.body);
     if (chk.error) return json({ error: chk.error }, 400);
     await env.DB.prepare("INSERT INTO dm_messages (id, conversation_id, sender_id, body, created_at) VALUES (?,?,?,?,?)").bind(newId(), c.id, user.id, chk.body, now).run();

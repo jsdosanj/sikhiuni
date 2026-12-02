@@ -14,6 +14,11 @@ const field = 'w-full border border-line bg-surface px-3 py-2 font-sans text-[15
     <div id="m-gate" class="mt-6" role="status" aria-live="polite"></div>
     <div id="m-app" class="mt-6 hidden flex-wrap gap-8">
       <aside class="min-w-0 flex-[1_1_260px]" aria-label="Conversations">
+        <label class="mb-4 flex items-start gap-2.5 rounded-xl border border-line bg-paper px-3 py-2.5 font-sans text-sm">
+          <input id="m-peer" type="checkbox" class="mt-0.5" />
+          <span><strong>Messages with classmates.</strong> Let other learners in my courses send me message requests, and let me send them requests. Teachers of my courses can message me either way. New accounts start with this off.</span>
+        </label>
+        <p id="m-peer-out" class="-mt-2 mb-3 font-sans text-xs text-muted" role="status"></p>
         <button id="m-new-btn" class="btn btn-primary w-full">New message</button>
         <form id="m-new" class="mt-3 hidden space-y-2 rounded-xl2 border border-line bg-surface p-4">
           <label class="block font-sans text-sm font-semibold">Course<select id="m-course" class={field + ' mt-1'}></select></label>
@@ -52,6 +57,7 @@ const field = 'w-full border border-line bg-surface px-3 py-2 font-sans text-[15
     async function loadList() {
       const r = await api('/api/messages');
       if (r.status === 401) { $('m-gate').innerHTML = `Please <a class="underline" href="/login?next=${encodeURIComponent(location.pathname + location.search)}">sign in</a> to see your messages.`; return false; }
+      ($('m-peer') as HTMLInputElement).checked = r.d.peerDms === true;
       const all = r.d.conversations || [];
       const reqs = all.filter((c: Any) => c.incoming && c.status === 'pending');
       const convs = all.filter((c: Any) => !(c.incoming && c.status === 'pending'));
@@ -118,6 +124,15 @@ const field = 'w-full border border-line bg-surface px-3 py-2 font-sans text-[15
       $('m-to-note').textContent = r.ok ? (r.d.reason || (list.length ? '' : 'No one else to message in this course yet.')) : errText(r);
     }
     $('m-new-btn').addEventListener('click', () => $('m-new').classList.toggle('hidden'));
+    // The learner's own "Messages with classmates" switch (functions/api/messages.js set_peer_dms).
+    $('m-peer').addEventListener('change', async () => {
+      const box = $('m-peer') as HTMLInputElement; const enabled = box.checked; box.disabled = true;
+      const res = await api('/api/messages', { action: 'set_peer_dms', enabled });
+      box.disabled = false;
+      if (!res.ok) { box.checked = !enabled; $('m-peer-out').textContent = errText(res); return; }
+      $('m-peer-out').textContent = enabled ? 'Classmates can now send you message requests.' : 'Messages with classmates are off. Teachers of your courses can still message you.';
+      loadClassmates();
+    });
     $('m-course').addEventListener('change', loadClassmates);
     $('m-new').addEventListener('submit', async (e: Event) => {
       e.preventDefault();
@@ -150,7 +165,7 @@ const field = 'w-full border border-line bg-surface px-3 py-2 font-sans text-[15
           <span class="mt-1 flex gap-3 text-xs"><button class="underline" data-resolve="${esc(x.id)}" data-hide="1">Hide message</button><button class="underline" data-resolve="${esc(x.id)}" data-hide="0">Keep, close report</button></span></li>`).join('') : '<li class="py-2 text-muted">No open reports.</li>';
         $('m-reports').querySelectorAll('[data-open]').forEach((b: Any) => b.addEventListener('click', () => openConv(b.dataset.open)));
         $('m-reports').querySelectorAll('[data-resolve]').forEach((b: Any) => b.addEventListener('click', async () => {
-          await api('/api/messages', { action: 'resolve', reportId: b.dataset.resolve, hideMessage: b.dataset.hide === '1' }); b.closest('li').remove();
+          await api('/api/messages', { action: 'resolve', reportId: b.dataset.resolve, hideMessage: b.dataset.hide === '1', reason: b.dataset.hide === '1' ? (prompt('Reason for hiding this message. The sender is sent this reason.') || '') : '' }); b.closest('li').remove();
         }));
       }
     })();

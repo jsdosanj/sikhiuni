@@ -107,6 +107,11 @@ export async function onRequestPost({ request, env }) {
   await wipe("DELETE FROM daily_activity WHERE user_id=?");
   await wipe("DELETE FROM activity_prefs WHERE user_id=?");
   await wipe("DELETE FROM course_consents WHERE user_id=?");
+  // Compliance, December 2026: the messages switch, moderation decisions about this
+  // person's content and the rules-reminder time.
+  await wipe("DELETE FROM dm_prefs WHERE user_id=?");
+  await wipe("DELETE FROM moderation_decisions WHERE user_id=?");
+  await wipe("DELETE FROM rules_reminders WHERE user_id=?");
   await wipe("DELETE FROM age_confirmations WHERE user_id=?");
   const wipeEmail = async (sql) => { try { await env.DB.prepare(sql).bind(user.id, String(user.email || "").toLowerCase()).run(); } catch (e) {} };
   await wipeEmail("DELETE FROM pending_age_checks WHERE user_id=?1 OR email=?2");

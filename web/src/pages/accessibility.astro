@@ -1,0 +1,53 @@
+---
+import Base from '../layouts/Base.astro';
+// Accessibility statement. Written to be honest about what has and has not been
+// checked: it states a target (WCAG 2.2 AA), not a result. Update `prepared` and the
+// known-issues list whenever the site is re-tested. Footer link: Footer.astro.
+const prepared = '2 December 2026';
+const prepIso = '2026-12-02';
+const h2 = 'm-0 text-[22px] font-bold leading-[1.15] tracking-[-.026em] text-navy';
+const rule = 'legal-h2 rule-navy mt-10 flex items-baseline gap-3 pb-2';
+const num = 'font-mono text-[11px] text-saffron-deep';
+---
+<Base title="Accessibility statement, Sikhi University" description="How accessible Sikhi University is, what we know falls short, and how to tell us about a problem or ask for help." ambient="none">
+  <section class="wrap max-w-3xl py-12 sm:py-14">
+    <p class="eyebrow flex items-center gap-2.5 text-saffron-deep">
+      <span aria-hidden="true" class="inline-block h-px w-6 bg-current opacity-50"></span>
+      Policy
+    </p>
+    <h1 class="text-display-sm mt-3 text-navy">Accessibility statement</h1>
+    <p class="mt-4 max-w-[66ch] text-lg leading-[1.62] text-muted">Sikhi University is meant to be open to everyone. This statement covers sikhiuni.com: its public pages, sign-in, courses, dashboard and learning tools.</p>
+
+    <article class="legal mt-2 max-w-[66ch] text-[16px] leading-[1.65] text-ink">
+      <p class="font-sans text-sm text-muted">Prepared: <time datetime={prepIso}>{prepared}</time>. Next review: by June 2027, or sooner when the site changes a lot.</p>
+
+      <div class={rule}><span class={num} aria-hidden="true">I</span><h2 class={h2}>Our target</h2></div>
+      <p class="mt-3">We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA. That means, among other things: pages that work with a keyboard alone, text and controls with enough colour contrast, headings and labels that screen readers can use, text that can be enlarged, motion that respects your device's reduced-motion setting, and pages that stay light enough for slow connections.</p>
+      <p class="mt-3">The Accessibility button at the bottom right of every page lets you make text larger or smaller, switch to high contrast and have the page read aloud.</p>
+
+      <div class={rule}><span class={num} aria-hidden="true">II</span><h2 class={h2}>How far we have got</h2></div>
+      <p class="mt-3">We have not had an independent accessibility audit. This statement is based on our own checks, which include automated contrast tests on the main colour themes and manual checks of the main pages. We do not claim that the site meets WCAG 2.2 AA in full.</p>
+
+      <div class={rule}><span class={num} aria-hidden="true">III</span><h2 class={h2}>What we know may fall short</h2></div>
+      <ul class="mt-3 list-disc pl-5">
+        <li class="my-2">Lesson videos are embedded from YouTube. Some may not have accurate captions, and most have no separate written transcript.</li>
+        <li class="my-2">Interactive activities from H5P, the Technology code labs and some practice games have not been fully tested with screen readers or with a keyboard alone.</li>
+        <li class="my-2">Files uploaded by teachers, such as PDFs, may not be tagged for screen readers.</li>
+        <li class="my-2">Gurmukhi text depends on your screen reader having a Panjabi voice. Without one, it may be read out letter by letter or not at all.</li>
+        <li class="my-2">Pages in languages other than English and Panjabi are machine translated. The translation can be inaccurate, and some labels may stay in English.</li>
+        <li class="my-2">Some messages that appear after you submit a form may not be announced by every screen reader.</li>
+      </ul>
+      <p class="mt-3">If any of these stops you using something, tell us and we will try to give you the information another way, for example as plain text.</p>
+
+      <div class={rule}><span class={num} aria-hidden="true">IV</span><h2 class={h2}>Tell us about a problem or ask for help</h2></div>
+      <p class="mt-3">Use the <a class="underline" href="/contact?topic=accessibility">contact form</a> and choose "Accessibility problem", or email <a class="underline" href="mailto:akaal@sikhi.io?subject=Accessibility%20-%20Sikhi%20University">akaal@sikhi.io</a>. Tell us the page address and what went wrong. You do not need an account. We aim to reply within 5 working days, and to tell you what we will do and when.</p>
+
+      <div class={rule}><span class={num} aria-hidden="true">V</span><h2 class={h2}>If you are not happy with our reply</h2></div>
+      <p class="mt-3">You can make a complaint to us (see <a class="underline" href="/legal#complaints">How to complain</a>). In the United Kingdom you can also contact the <a class="underline" href="https://www.equalityadvisoryservice.com/">Equality Advisory and Support Service</a>. Elsewhere, the equality or human rights body where you live may be able to help.</p>
+    </article>
+  </section>
+  <style is:global>
+    @reference "../styles/global.css";
+    .legal a { @apply text-navy underline; }
+  </style>
+</Base>

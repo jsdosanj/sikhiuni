@@ -68,6 +68,11 @@ export async function getPrefs(env, userId) {
  * and List-Unsubscribe headers (RFC 8058) and, when MAIL_POSTAL_ADDRESS is configured, the
  * sender's postal address (CAN-SPAM).
  */
+// Replies to the sender address bounce (login@sikhiuni.com has no mailbox), so every
+// email names a reply address that is read (cross-cutting tracker E5).
+export const REPLY_TO_DEFAULT = "akaal@sikhi.io";
+export const replyTo = (env) => env.REPLY_TO || REPLY_TO_DEFAULT;
+
 export async function sendEmail(env, to, subject, text, userId = null) {
   if (!env.RESEND_API_KEY || !to || typeof fetch !== "function") return false;
   const unsub = userId ? await unsubscribeUrl(env, userId) : null;
@@ -77,7 +82,7 @@ export async function sendEmail(env, to, subject, text, userId = null) {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: env.MAIL_FROM || "Sikhi University <login@sikhiuni.com>", to: [to], subject: subject.slice(0, 160), text: text + footer, ...(headers ? { headers } : {}) }),
+      body: JSON.stringify({ from: env.MAIL_FROM || "Sikhi University <login@sikhiuni.com>", to: [to], reply_to: replyTo(env), subject: subject.slice(0, 160), text: text + footer, ...(headers ? { headers } : {}) }),
       signal: AbortSignal.timeout(5000),
     });
     return res.ok;
@@ -110,7 +115,7 @@ export async function sendMarketingEmail(env, userId, subject, text) {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: env.MAIL_FROM || "Sikhi University <login@sikhiuni.com>", to: [u.email], subject: String(subject).slice(0, 160), text: String(text) + footer }),
+      body: JSON.stringify({ from: env.MAIL_FROM || "Sikhi University <login@sikhiuni.com>", to: [u.email], reply_to: replyTo(env), subject: String(subject).slice(0, 160), text: String(text) + footer }),
       signal: AbortSignal.timeout(5000),
     });
     return res.ok ? { sent: true } : { sent: false, reason: "send_failed" };

@@ -1,4 +1,5 @@
 import { json, requireRole, logEvent, parseBody } from "../_lib.js";
+import { recordRemoval } from "../_moderation.js";
 
 const ROOT_ONLY_ACTIONS = new Set(["pin", "unpin", "lock", "unlock"]);
 const ACTIONS = {
@@ -20,7 +21,7 @@ export async function onRequestGet({ request, env }) {
   return json({ reports: results || [] });
 }
 
-// POST /api/discussions/moderate { id, action: pin|unpin|lock|unlock|hide|unhide|resolve_report }
+// POST /api/discussions/moderate { id, action: pin|unpin|lock|unlock|hide|unhide|resolve_report, reason?, ground? }
 // -> the course's teacher (via course_teachers) or admin. pin/lock only apply
 // to thread roots; hide/unhide apply to any message (root or reply).
 // resolve_report clears every open report against a message without hiding it
@@ -55,5 +56,10 @@ export async function onRequestPost({ request, env }) {
 
   await env.DB.prepare(`UPDATE discussions ${sql} WHERE id=?`).bind(b.id).run();
   await logEvent(env, user, "discussion_moderate", b.id, b.action);
+  // Hiding removes the post from view: tell its author why (statement of reasons).
+  if (b.action === "hide") {
+    const author = await env.DB.prepare("SELECT user_id FROM discussions WHERE id=?").bind(b.id).first();
+    if (author && author.user_id) await recordRemoval(env, { userId: author.user_id, kind: "discussion", target: b.id, courseId: msg.course_id, ground: b.ground, reason: b.reason, actor: user });
+  }
   return json({ ok: true });
 }

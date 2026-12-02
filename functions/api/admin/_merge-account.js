@@ -55,6 +55,8 @@ const OWNED = [
   ["age_confirmations", "user_id"],
   // Activity timer switch and course-record consents (2026-12-02). A collision keeps the target's.
   ["activity_prefs", "user_id"], ["course_consents", "user_id"],
+  // Compliance, December 2026. A collision keeps the target's (rule 2).
+  ["dm_prefs", "user_id"], ["moderation_decisions", "user_id"], ["rules_reminders", "user_id"],
 ];
 
 // (table, column) pairs where the column records WHO ACTED on a row rather than
@@ -71,6 +73,7 @@ const ACTOR = [
   ["rubrics", "created_by"], ["submission_grading", "graded_by"],
   ["course_messaging_settings", "updated_by"], ["course_imports", "imported_by"], ["course_embeds", "created_by"], ["course_mutes", "muted_by"], ["dm_reports", "resolved_by"],
   ["release_rules", "updated_by"], ["lms_quizzes", "created_by"], ["peer_review_settings", "updated_by"], ["course_groups", "created_by"], ["group_assignments", "set_by"], ["live_sessions", "created_by"], ["attendance", "marked_by"], ["badges", "created_by"], ["badge_awards", "awarded_by"],
+  ["moderation_decisions", "decided_by"],
 ];
 
 // Credential + transient state keyed by user_id: dropped, never moved (rule 3).

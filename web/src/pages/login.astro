@@ -93,7 +93,7 @@ import Base from '../layouts/Base.astro';
             </label>
             <!-- Honeypot: hidden from people and assistive tech; bots that fill it are dropped server-side. -->
             <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden">
-              <label>Leave this field empty<input id="reg-website" name="website" type="text" tabindex="-1" autocomplete="off" /></label>
+              <label>Leave this field empty<input id="reg-hp-trap-x" name="hp_trap_x" type="text" tabindex="-1" autocomplete="off" /></label>
             </div>
           </div>
 
@@ -148,7 +148,7 @@ import Base from '../layouts/Base.astro';
         </form>
 
         <!-- Shown beside the button that creates an account (sign-up and the age step). -->
-        <p id="signup-legal" class="mt-4 hidden text-center font-sans text-sm text-white/[0.72]">Before you create an account, please read our <a href="/legal#terms" class="text-white underline underline-offset-2">Terms of Service</a> and <a href="/legal#privacy" class="text-white underline underline-offset-2">Privacy Policy</a>.</p>
+        <p id="signup-legal" class="mt-4 hidden text-center font-sans text-sm text-white/[0.72]">Before you create an account, please read our <a href="/legal#terms" class="text-white underline underline-offset-2">Terms of Service</a> and <a href="/legal#privacy" class="text-white underline underline-offset-2">Privacy Policy</a>. Parents and guardians: parental control tools that can limit access to material harmful to young people are commercially available, and the Privacy Policy says where to find them (under Children).</p>
 
         <div id="out" class="mt-4"></div>
 
@@ -316,7 +316,7 @@ import Base from '../layouts/Base.astro';
         birthMonth: Number((document.getElementById('reg-birth-month') as HTMLSelectElement).value) || null,
         birthYear: Number((document.getElementById('reg-birth-year') as HTMLSelectElement).value) || null,
         // Honeypot: always empty for a real person.
-        website: (document.getElementById('reg-website') as HTMLInputElement).value,
+        hp_trap_x: (document.getElementById('reg-hp-trap-x') as HTMLInputElement).value,
       };
     }
 

@@ -13,6 +13,7 @@ const links = [['path','My path','/dashboard'],['studio','Study studio','/dashbo
 <Base title="My path, Sikhi University" description="Your progress, certificates, streak and badges at Sikhi University." ambient="none" bodyClass="su-dashboard" noindex={true}>
   <section class="wrap py-10 sm:py-12">
     <nav class="dashboard-rail" aria-label="Dashboard sections">{links.map(([key,label,href]) => <a href={href} aria-current={key === section ? 'page' : undefined}>{label}</a>)}</nav>
+    <div id="rules-reminder" role="region" aria-label="A reminder of our rules" hidden></div>
     {section === 'path' ? <MyPath /> : <div class="dashboard-banner"><div><p class="desk-label">SIKHI UNIVERSITY / MY CAMPUS</p><h1>{titles[section]}</h1><p>A space to learn, practise and make it your own.</p></div><img class="dashboard-logo-light" src="/assets/brand/silhouette-2026.webp" width="180" height="180" alt="" aria-hidden="true" /><img class="dashboard-logo-dark" src="/assets/brand/menu-silhouette-2026.webp" width="180" height="180" alt="" aria-hidden="true" /></div>}
     {section === 'studio' && <LearningStudio />}
     {section === 'library' && <LearningLibrary />}
@@ -260,7 +261,7 @@ const links = [['path','My path','/dashboard'],['studio','Study studio','/dashbo
           </div>
           <div class="mt-10 max-w-xl border-t border-line pt-6" id="pf-activity">
             <h2 class="text-xl font-bold">Activity timer</h2>
-            <p class="mt-1 font-sans text-sm text-muted">While you are signed in, the site counts how many seconds a day you actively use it, for your study streak. It stores one total per day, nothing about which pages you read.</p>
+            <p class="mt-1 font-sans text-sm text-muted">While you are signed in, the site counts how many seconds a day you actively use it, for your study streak. It stores one total per day, nothing about which pages you read. New accounts start with it off; it counts only if you switch it on.</p>
             <label class="mt-4 flex items-start gap-2.5 rounded-xl border border-line bg-paper px-4 py-3">
               <input id="pf-activity-on" type="checkbox" ${user && user.activityTimer === false ? '' : 'checked'} class="mt-0.5" />
               <span class="font-sans text-sm">Count my daily activity</span>
@@ -905,5 +906,27 @@ const links = [['path','My path','/dashboard'],['studio','Study studio','/dashbo
     }));
     drawChecks();
     }
+  </script>
+  <script>
+    // Reminder of the rules, at most once every 90 days (India IT Rules 2021, rule 3(1)(c);
+    // functions/api/account/rules-reminder.js). Shown to signed-in account holders only.
+    (async () => {
+      const box = document.getElementById('rules-reminder');
+      if (!box) return;
+      try {
+        const r = await fetch('/api/account/rules-reminder', { credentials: 'same-origin' });
+        if (!r.ok) return;
+        const d = await r.json();
+        if (!d || !d.due) return;
+        box.className = 'mb-6 rounded-xl2 border-l-4 border-saffron bg-surface p-4 font-sans text-sm';
+        box.innerHTML = '<p class="font-semibold text-navy">A reminder of our rules</p>' +
+          '<p class="mt-1">Please do not post or upload anything unlawful, anything you have no right to share, other people\'s personal information without their agreement, sexual content, content that harms children, harassment, hate, threats, impersonation of another person, or false information presented as fact. Be respectful in forums and messages. If you break these rules we may remove what you posted and, for serious or repeated breaches, close your account. Some content must also be reported to the authorities.</p>' +
+          '<p class="mt-1">Read the <a class="underline" href="/legal#terms">Terms of Service</a>, the <a class="underline" href="/legal#privacy">Privacy Policy</a> and <a class="underline" href="/legal#moderation">how moderation works</a>. To report something, use the <a class="underline" href="/contact?topic=report">report form</a>.</p>' +
+          '<button type="button" class="btn mt-3" data-rules-ok>OK</button>';
+        box.hidden = false;
+        box.querySelector('[data-rules-ok]')?.addEventListener('click', () => { box.hidden = true; });
+        fetch('/api/account/rules-reminder', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
+      } catch { /* the reminder is never allowed to break the dashboard */ }
+    })();
   </script>
 </Base>
