@@ -2,12 +2,12 @@ Self-hosted fonts under the SIL Open Font License 1.1 (OFL). The full licence te
 with each family's copyright notice, is in the OFL-<Family>.txt file beside the fonts
 (OFL condition 2): OFL-NotoSansGurmukhi, OFL-NotoSerifGurmukhi, OFL-NotoNastaliqUrdu,
 OFL-SourceSerif4, OFL-Archivo, OFL-IBMPlexMono, OFL-Inter, OFL-ChakraPetch,
-OFL-JetBrainsMono, OFL-UnifrakturMaguntia.
+OFL-JetBrainsMono, OFL-UnifrakturMaguntia, OFL-Jacquard-24, OFL-Pirata-One.
 
-NOT OFL, licence to be confirmed by the owner (December 2026):
-  kingthings-spikeless.ttf ("University Gothic"), (C) 2005 Kingthings, no licence in the file.
-  it-cathdra-demo.otf ("IT Cathdra"), Indotype Foundry, "All rights reserved", a demo font.
-  VintageCollegeDept.ttf, fontsandfashion.com, "All Rights Reserved", a demo font, not referenced.
+Every font in this folder is OFL. On 2026-12-03 three fonts whose licences did not
+allow this use were removed: Kingthings Spikeless ("University Gothic", no licence),
+IT Cathdra Demo (demo, all rights reserved) and Vintage College Dept (demo, unused).
+Jacquard 24 replaced them as the wordmark face; Pirata One was added for page headings.
 
 
   Noto Sans Gurmukhi, Noto Serif Gurmukhi — © The Noto Project Authors
@@ -24,8 +24,13 @@ NOT OFL, licence to be confirmed by the owner (December 2026):
     https://github.com/rsms/inter  (OFL-1.1)
   UnifrakturMaguntia, © j. 'mach' wust, © Peter Wiegel
     (OFL-1.1, per the font's own metadata)
+  Jacquard 24, © The Soft Type Project Authors
+    https://github.com/scfried/soft-type-jacquard  (OFL-1.1)  "Sikhi University" wordmark
+  Pirata One, © Rodrigo Fuenzalida, Nicolas Massi, Reserved Font Name 'Pirata'
+    (OFL-1.1)  page display headings (h1, h2)
 
-woff2 subsets were retrieved from Google Fonts (which serves these OFL families).
+woff2 subsets were retrieved from Google Fonts (Jacquard 24 and Pirata One from the
+Fontsource npm packages, which repackage the Google Fonts files) (which serves these OFL families).
 The OFL permits bundling and redistribution; full license: https://openfontlicense.org
 
 --- Institute of Technology faces (added 2026-08-28) ---

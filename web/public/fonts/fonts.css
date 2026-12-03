@@ -236,12 +236,15 @@ html[lang="ur"] h1, html[lang="ur"] h2, html[lang="ur"] h3, html[lang="ur"] h4 {
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-@font-face{font-family:"University Gothic";font-style:normal;font-weight:400;font-display:swap;src:url("/fonts/kingthings-spikeless.ttf") format("truetype")}
+/* Jacquard 24 (SIL OFL, see OFL-Jacquard-24.txt): the "Sikhi University" wordmark in the
+   nav, footer and sign-in page. Replaced Kingthings Spikeless on 2026-12-03 (no licence). */
+@font-face { font-family:'Jacquard 24'; font-style:normal; font-weight:400; font-display:swap; src:url('/fonts/jacquard24-latin-400.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family:'University Blackletter'; font-style:normal; font-weight:400; font-display:swap; src:url('/fonts/unifrakturmaguntia.ttf') format('truetype'); }
 
 /* Inter — self-hosted, SIL Open Font License; see inter-LICENSE.txt. */
 @font-face { font-family:'Inter'; font-style:normal; font-weight:100 900; font-display:swap; src:url('/fonts/inter-variable.woff2') format('woff2'); }
 @font-face { font-family:'Inter'; font-style:italic; font-weight:100 900; font-display:swap; src:url('/fonts/inter-variable-italic.woff2') format('woff2'); }
 
-/* IT Cathdra Demo: personal-use local preview. Obtain a suitable licence before publication. */
-@font-face { font-family:"IT Cathdra"; font-style:normal; font-weight:400; font-display:swap; src:url("/fonts/it-cathdra-demo.otf") format("opentype"); }
+/* Pirata One (SIL OFL, see OFL-Pirata-One.txt): page display headings (h1, h2). Added 2026-12-03. */
+@font-face { font-family:'Pirata One'; font-style:normal; font-weight:400; font-display:swap; src:url('/fonts/pirataone-latin-400.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family:'Pirata One'; font-style:normal; font-weight:400; font-display:swap; src:url('/fonts/pirataone-latin-ext-400.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }

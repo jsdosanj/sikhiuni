@@ -130,7 +130,7 @@ function shell({ title, preheader, eyebrow, heading, bodyRows, footerNote }) {
           <tr>
             <td bgcolor="#0b2444" align="center" style="background-color:#0b2444; padding:30px 28px 26px 28px;">
               <img src="https://sikhiuni.com/assets/brand/icon-512.png" width="112" height="112" alt="Sikhi University crest" style="display:block; width:112px; height:112px; margin:0 auto 14px; border:0; border-radius:4px; background-color:#ffffff;">
-              <div style="font-family:'University Gothic',Georgia,'Times New Roman',serif; font-size:25px; line-height:32px; letter-spacing:1px; color:#ffffff; text-transform:uppercase; padding-top:10px;">Sikhi University</div>
+              <div style="font-family:'Jacquard 24',Georgia,'Times New Roman',serif; font-size:25px; line-height:32px; letter-spacing:1px; color:#ffffff; text-transform:uppercase; padding-top:10px;">Sikhi University</div>
               <div style="font-family:Helvetica,Arial,sans-serif; font-size:11px; line-height:16px; letter-spacing:2px; color:#8fa3c0; text-transform:uppercase; padding-top:6px;">sikhiuni.com</div>
             </td>
           </tr>

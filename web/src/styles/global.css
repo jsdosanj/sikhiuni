@@ -521,8 +521,8 @@
 .su-nav button,
 .su-nav summary { color: #fff; }
 
-/* Requested Cathdra lettering is scoped to the menu logo. */
-.su-nav .university-wordmark { font-family: "IT Cathdra", "Inter", sans-serif; font-weight:400; font-size:clamp(20px,1.8vw,25px); }
+/* Wordmark lettering (Jacquard 24, OFL) is scoped to the menu logo. */
+.su-nav .university-wordmark { font-family: "Jacquard 24", "Inter", sans-serif; font-weight:400; font-size:clamp(20px,1.8vw,25px); }
 
 /* Navy lettering keeps both gold sign-in buttons readable. */
 .su-nav #nav-auth, .su-nav #nav-auth-mobile { color:#16335c; }
@@ -564,3 +564,20 @@ html .su-nav .su-nav-link { font-family:Inter,"Noto Sans Gurmukhi",sans-serif; t
 .su-disclaimer--short { font-weight: 600; }
 body.hc .su-disclaimer { color: #fff !important; border-color: #fff !important; }
 body.hc .su-disclaimer--callout { background: #000 !important; }
+
+/* Page display headings: Pirata One (SIL OFL, web/public/fonts/OFL-Pirata-One.txt),
+   per owner, 2026-12-03. h1, h2 and the display-size classes only: body text,
+   forms, buttons and small labels keep Inter. Unlayered and specific enough to
+   win over the per-page heading rules (dashboard, liquid) without !important.
+   - .gur and Gurmukhi characters fall through to Noto Sans Gurmukhi (Pirata One
+     has no Gurmukhi glyphs); .font-mono headings keep their code face.
+   - The Institute of Technology keeps its own Chakra Petch headings.
+   - Pirata One has one weight, so bold is not synthesised (faux bold smears a
+     blackletter), and the tight negative tracking the Inter headings used is
+     reset, because it makes the narrow gothic letters touch. Sizes are unchanged. */
+body:not([data-institute]) :is(h1, h2, .text-display, .text-display-sm, .text-display-xl, .lq-display):not(.gur):not(.font-mono) {
+  font-family: 'Pirata One', 'Noto Sans Gurmukhi', 'Inter', Georgia, serif;
+  font-weight: 400;
+  font-synthesis: none;
+  letter-spacing: 0.01em;
+}

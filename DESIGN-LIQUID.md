@@ -11,7 +11,7 @@ One design language for sikhi.io, Sikhi University and Punjabi University. The g
 What Sikhi University keeps as its own:
 
 - **Ground:** warm paper (`#fbf8f1`) in light, the existing midnight paper in dark. sikhi.io is dark only; this site follows its own light and dark switch.
-- **Ink and brand:** navy headings, the heraldic crest, the University Gothic wordmark, the navy top bar.
+- **Ink and brand:** navy headings, the heraldic crest, the Jacquard 24 wordmark, Pirata One display headings, the navy top bar.
 - **Accent:** indigo (`#2f44a8` light, `#c4b5fd` dark, the value sikhi.io's file reserves for this site) for progress and selection. **Gold stays the one call to action.**
 - **Type:** Inter for display and body, IBM Plex Mono for eyebrows, Noto Serif and Noto Sans Gurmukhi. No new font is loaded.
 

@@ -252,7 +252,8 @@ body.lq .su-nav, body.lq.su-home .su-nav:not([data-scrolled]), body.lq .su-nav[d
     box-shadow: var(--lq-rim), 1px 0 0 rgba(22, 51, 92, 0.1), 14px 0 40px -28px rgba(22, 51, 92, 0.5);
   }
   .lq-rail-crest { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 6px; border-radius: 16px; background: linear-gradient(160deg, #1d4278, #10264a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 18px -10px rgba(16, 38, 74, 0.9); }
-  .lq-rail-crest img { width: 38px; height: auto; }
+  .lq-rail-crest { position: relative; }
+  .lq-rail-crest img { position: relative; width: 40px; height: auto; filter: drop-shadow(0.5px 0 0 #fff) drop-shadow(-0.5px 0 0 #fff) drop-shadow(0 0.5px 0 #fff) drop-shadow(0 -0.5px 0 #fff); }
   .lq-rail-item {
     position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
     width: 68px; min-height: 56px; padding: 6px 2px; border: 0; border-radius: 16px; background: transparent; cursor: pointer;

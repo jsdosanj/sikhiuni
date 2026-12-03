@@ -278,12 +278,43 @@ describe("6. notice wording, footer, accessibility statement and font licences",
     expect(page).not.toMatch(/\bcomplies\b|fully compliant|—|!/);
     expect(readFileSync("web/src/pages/sitemaps/pages.xml.ts", "utf8")).toContain("['/accessibility', '0.3']");
   });
+  it("serves only OFL fonts: the Kingthings, IT Cathdra and Vintage College demo fonts are gone (2026-12-03)", () => {
+    const fonts = readdirSync("web/public/fonts");
+    expect(fonts.filter((f) => /kingthings|cathdra|vintagecollege/i.test(f))).toEqual([]);
+    for (const f of fonts.filter((x) => /\.(woff2?|ttf|otf)$/i.test(x))) {
+      expect(/^(notosansgur|notoserifgur|notonastaliqurdu|sourceserif4|archivo|ibmplexmono|inter|chakrapetch|jetbrainsmono|unifrakturmaguntia|jacquard24|pirataone)/.test(f), f).toBe(true);
+    }
+    const sources = [
+      "web/public/fonts/fonts.css", "web/src/styles/global.css", "web/src/components/Nav.astro",
+      "web/src/components/Footer.astro", "web/src/pages/login.astro", "functions/_email-templates.js",
+    ];
+    for (const p of sources) {
+      const code = readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      expect(code, p).not.toMatch(/University Gothic|IT Cathdra|kingthings|cathdra|Vintage College/i);
+    }
+    expect(readFileSync("web/src/components/Nav.astro", "utf8")).toContain("font-family: 'Jacquard 24', serif");
+    expect(readFileSync("web/src/styles/global.css", "utf8")).toContain('.su-nav .university-wordmark { font-family: "Jacquard 24"');
+    const fontsCss = readFileSync("web/public/fonts/fonts.css", "utf8");
+    expect(fontsCss).toContain("font-family:'Jacquard 24'");
+    expect(fontsCss).toContain("font-family:'Pirata One'");
+    expect(readFileSync("web/src/styles/global.css", "utf8")).toMatch(/body:not\(\[data-institute\]\) :is\(h1, h2[^)]*\)[^{]*\{\s*font-family: 'Pirata One'/);
+  });
+  it("the top menu shows the white silhouette crest; the top-left rail logo shows the original crest with a 0.5px white outline (owner, 2026-12-03)", () => {
+    const nav = readFileSync("web/src/components/Nav.astro", "utf8");
+    expect(nav).toContain("/assets/brand/menu-silhouette-2026.webp");
+    expect(nav).not.toContain("/assets/brand/sikhiuni-crest-2026.webp");
+    const rail = readFileSync("web/src/components/Rail.astro", "utf8");
+    expect(rail).toContain("/assets/brand/sikhiuni-crest-2026.webp");
+    expect(rail).not.toContain("/assets/brand/menu-silhouette-2026.webp");
+    expect(readFileSync("web/src/styles/liquid.css", "utf8")).toMatch(/\.lq-rail-crest img \{[^}]*drop-shadow\(0\.5px 0 0 #fff\)/);
+  });
   it("ships the OFL text, with the family's copyright line, beside every OFL font family", () => {
     const fonts = readdirSync("web/public/fonts");
     const families: Record<string, RegExp> = {
       NotoSansGurmukhi: /^notosansgur-/, NotoSerifGurmukhi: /^notoserifgur-/, NotoNastaliqUrdu: /^notonastaliqurdu-/,
       SourceSerif4: /^sourceserif4-/, Archivo: /^archivo-/, IBMPlexMono: /^ibmplexmono-/, Inter: /^inter-/,
       ChakraPetch: /^chakrapetch-/, JetBrainsMono: /^jetbrainsmono-/, UnifrakturMaguntia: /^unifrakturmaguntia/,
+      "Jacquard-24": /^jacquard24-/, "Pirata-One": /^pirataone-/,
     };
     for (const [fam, re] of Object.entries(families)) {
       expect(fonts.some((f) => re.test(f)), fam).toBe(true);
