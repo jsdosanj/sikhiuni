@@ -84,7 +84,7 @@ describe("C9 peer review", () => {
     const t = (await G("st")).body;
     expect(t.reviews.every((r: any) => r.reviewer && r.author)).toBe(true);
     const ofAmar = t.reviews.find((r: any) => r.author === "Amar");
-    await P("st", { action: "hide", reviewId: ofAmar.id });
+    await P("st", { action: "hide", reviewId: ofAmar.id, ground: "terms" });
     expect((await G("sa")).body.received).toHaveLength(0);
     await P("st", { action: "close", assignmentId: "x" });
     const rv = (await G("sb")).body.to_review[0];

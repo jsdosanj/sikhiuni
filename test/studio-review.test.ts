@@ -59,9 +59,9 @@ function fakeDB() {
       const d = drafts.get(b[0]);
       return d ? { status: d.status, course_id: d.course_id } : null;
     }
-    if (sql.includes("SELECT topic, course_id, status FROM course_drafts")) {
+    if (sql.includes("SELECT topic, course_id, status, author_id FROM course_drafts")) {
       const d = drafts.get(b[0]);
-      return d ? { topic: d.topic, course_id: d.course_id, status: d.status } : null;
+      return d ? { topic: d.topic, course_id: d.course_id, status: d.status, author_id: d.author_id } : null;
     }
     if (sql.includes("SELECT owner_id") && sql.includes("media_objects")) return null; // not used here
     if (sql.includes("SELECT status, rights FROM media_objects")) {
@@ -347,14 +347,14 @@ describe("review board", () => {
   });
 
   it("changes_requested sends the draft back to an editable state", async () => {
-    await decisionPost({ request: asReq("reviewer1", { id: modernDraftId, decision: "changes_requested", notes: "fix lesson 2" }, "http://localhost/api/review/decision"), env });
+    await decisionPost({ request: asReq("reviewer1", { id: modernDraftId, decision: "changes_requested", notes: "fix lesson 2", ground: "terms" }, "http://localhost/api/review/decision"), env });
     expect(env.DB.drafts.get(modernDraftId).status).toBe("changes_requested");
     const res = await lessonPost({ request: asReq("t1", { draftId: modernDraftId, idx: 0, title: "fixed", html: "<p>x</p>" }, "http://localhost/api/studio/lesson"), env });
     expect(res.status).toBe(200);
   });
 
   it("queue?history=1 lists decided drafts with reviewer identity and notes, but not still-pending ones", async () => {
-    await decisionPost({ request: asReq("reviewer1", { id: modernDraftId, decision: "changes_requested", notes: "fix lesson 2" }, "http://localhost/api/review/decision"), env });
+    await decisionPost({ request: asReq("reviewer1", { id: modernDraftId, decision: "changes_requested", notes: "fix lesson 2", ground: "terms" }, "http://localhost/api/review/decision"), env });
     const res = await reviewQueueGet({ request: asReq("reviewer1", undefined, "http://localhost/api/review/queue?history=1"), env });
     expect(res.status).toBe(200);
     const { drafts } = await res.json();

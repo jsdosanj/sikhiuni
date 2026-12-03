@@ -4,6 +4,7 @@ import { courseAccess, cleanText } from "./_course-auth.js";
 import { rubricForAssignment, scoreRubric } from "./rubrics.js";
 import { filterText, getSettings } from "./_messaging.js";
 import { notify } from "./_notify.js";
+import { recordRemoval, requireGround, GROUND_REQUIRED } from "./_moderation.js";
 import { shuffled, cryptoRand } from "./_quiz-engine.js";
 
 // C9 peer review (Canvas Peer Reviews, Moodle Workshop). Feedback only: peer reviews
@@ -16,7 +17,7 @@ import { shuffled, cryptoRand } from "./_quiz-engine.js";
 // - Reviews use the assignment's rubric when it has one, plus a written comment.
 //
 // Teacher: GET ?assignmentId= (settings + every review)
-//          POST { action:"start", assignmentId, perLearner (1-5), anonymous? } | { action:"close", assignmentId } | { action:"hide", reviewId }
+//          POST { action:"start", assignmentId, perLearner (1-5), anonymous? } | { action:"close", assignmentId } | { action:"hide", reviewId, ground, reason? }
 // Learner: GET ?assignmentId= (reviews to write; reviews received once they've written theirs)
 //          GET ?courseId=     (assignments with peer review open for me)
 //          POST { action:"submit", reviewId, comment, rubricScores? }
@@ -124,8 +125,16 @@ export async function onRequestPost({ request, env }) {
     if (!r) return json({ error: "not found" }, 404);
     const { user, error } = await courseAccess(env, request, r.course_id, "teacher");
     if (error) return error;
+    // Hiding a written review is a moderation decision: the teacher chooses a ground,
+    // and the reviewer is sent a statement of reasons (_moderation.js). The notice
+    // never names the learner whose work was reviewed.
+    const ground = requireGround(b.ground);
+    if (!ground) return json({ error: GROUND_REQUIRED }, 400);
     await env.DB.prepare("UPDATE peer_reviews SET hidden=1 WHERE id=?").bind(r.id).run();
     await logEvent(env, user, "peer_review_hidden", r.assignment_id, null, { subject: r.reviewer_id, targetType: "assignment" });
+    if (r.status === "done" && !r.hidden) {
+      await recordRemoval(env, { userId: r.reviewer_id, kind: "peer_review", target: r.id, courseId: r.course_id, ground, reason: b.reason, actor: user });
+    }
     return json({ ok: true });
   }
 

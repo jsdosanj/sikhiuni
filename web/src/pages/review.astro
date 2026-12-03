@@ -128,6 +128,11 @@ import Base from '../layouts/Base.astro';
 
           <div class="mt-6 rounded-[3px] border-t-2 border-navy pt-4">
             <label class="block font-sans text-sm font-semibold">Notes (shared with the author)<textarea id="notes" rows="3" class="mt-1 w-full rounded-[3px] border border-line bg-surface px-3 py-2 font-sans"></textarea></label>
+            <fieldset class="mt-3 font-sans text-sm"><legend class="font-semibold">If you request changes: reason category (required)</legend>
+              <label class="mt-1 flex items-start gap-2"><input type="radio" name="review-ground" value="terms" /> <span>It does not meet our Terms of Service for course material (accuracy, sources or licensing)</span></label>
+              <label class="mt-1 flex items-start gap-2"><input type="radio" name="review-ground" value="illegal" /> <span>It may contain unlawful content</span></label>
+            </fieldset>
+            <p class="mt-2 font-sans text-xs text-muted">Requesting changes sends the author a notice with your notes, this category and how to appeal.</p>
             <div class="mt-3 flex gap-2">
               <button id="approve" class="btn btn-primary">Approve</button>
               <button id="changes" class="btn">Request changes</button>
@@ -138,7 +143,10 @@ import Base from '../layouts/Base.astro';
       document.getElementById('back')!.addEventListener('click', renderQueue);
       const decide = (decision: string) => async () => {
         const notes = (document.getElementById('notes') as HTMLTextAreaElement).value;
-        const r = await api('/api/review/decision', { method: 'POST', body: JSON.stringify({ id, decision, notes }) });
+        // Sending a course back needs a reason category (statement of reasons, functions/api/_moderation.js).
+        const ground = (document.querySelector('input[name="review-ground"]:checked') as HTMLInputElement | null)?.value;
+        if (decision === 'changes_requested' && !ground) { (window as any).suToast('Choose a reason category before requesting changes.', 'error'); return; }
+        const r = await api('/api/review/decision', { method: 'POST', body: JSON.stringify({ id, decision, notes, ground }) });
         if (r.ok) { (window as any).suToast('Decision recorded.', 'ok'); renderQueue(); } else (window as any).suToast(r.d.error || 'Could not record decision.', 'error');
       };
       document.getElementById('approve')!.addEventListener('click', decide('approve'));

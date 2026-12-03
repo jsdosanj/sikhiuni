@@ -1,0 +1,22 @@
+-- Statements of reasons for three more moderation actions (EU Digital Services Act
+-- Art. 17; UK Online Safety Act complaints procedure), December 2026. Local file
+-- only: apply with wrangler d1 execute; never run remotely from a session.
+--
+-- The three actions use the existing moderation_decisions table (migrations/0036)
+-- and its notice (functions/api/_moderation.js recordRemoval), with three new kind
+-- values and no new columns:
+--   course       a reviewer sends a submitted course back for changes
+--                (functions/api/review/decision.js)
+--   peer_review  a teacher hides a written peer review (functions/api/peer-reviews.js)
+--   group_post   a teacher hides a post on a group board (functions/api/groups.js)
+--
+-- The only schema change: group board posts can now be hidden (before this, a post
+-- could only go by deleting the whole group). Additive. functions/api/groups.js
+-- (ensureGroups) also adds the column on first use, ignoring "duplicate column", so
+-- a database that has not run this file still works.
+--
+-- Not idempotent on its own (SQLite has no ADD COLUMN IF NOT EXISTS): if the column
+-- already exists because the handler added it, this statement fails with
+-- "duplicate column name: hidden", which is safe to ignore.
+ALTER TABLE group_posts ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+-- Reversible: hidden posts would show again. ALTER TABLE group_posts DROP COLUMN hidden;

@@ -1,7 +1,8 @@
 // Statement of reasons (Digital Services Act Art. 17; Online Safety Act complaints
 // procedure). When a teacher or an administrator removes or hides something a person
-// posted or uploaded, that person is told what was removed, why, on what ground,
-// that a person (not an automated system) decided, and how to appeal.
+// posted or uploaded, or a reviewer sends back a course sent for review, that person
+// is told what was decided, why, on what ground, that a person (not an automated
+// system) decided, and how to appeal. The notice never names whoever reported it.
 //
 // The decision is recorded in moderation_decisions (deleted with the affected
 // person's account; included in their data export). The notice is an in-app
@@ -15,10 +16,49 @@ export const MODERATION_KINDS = {
   discussion: "a post in a course forum",
   upload: "a file you uploaded",
   message: "a direct message you sent",
+  course: "a course you sent for review",
+  peer_review: "a peer review you wrote",
+  group_post: "a post you wrote on a group board",
 };
 export const GROUNDS = ["terms", "illegal"];
 export const DEFAULT_REASON = "It was reviewed by a moderator and found to break the acceptable use rules in our Terms of Service.";
 export const APPEAL_ADDRESS = "akaal@sikhi.io";
+
+// Kinds added in December 2026 (course sent back by a reviewer, peer review hidden,
+// group board post hidden). The original three kinds keep their wording exactly.
+// For these kinds the moderator MUST choose a ground (requireGround); the typed
+// note stays optional.
+const KIND_TEXT = {
+  course: {
+    opening: "We have not published a course you sent for review on Sikhi University. A reviewer has sent it back to you for changes.",
+    terms: "The reviewer considered that, as it stands, it does not meet our Terms of Service for course material (content and accuracy, and content, sources and licensing).",
+    illegal: "The reviewer considered that it may contain unlawful content.",
+    decider: "This decision was made by a person (a member of our review board or one of our administrators). It was not made by an automated system.",
+    defaultReason: "It was reviewed by a member of our review board and needs changes before it can be published.",
+    after: "You can change the course and send it for review again.",
+    title: "A course you sent for review was sent back for changes",
+    subject: "A course you sent to Sikhi University was sent back for changes",
+  },
+  peer_review: {
+    opening: "We have hidden a peer review you wrote on Sikhi University. The learner whose work you reviewed can no longer see it.",
+    title: "We hid a peer review you wrote",
+    subject: "A peer review you wrote on Sikhi University was hidden",
+  },
+  group_post: {
+    opening: "We have hidden a post you wrote on a group board on Sikhi University. Your group can no longer see it.",
+    title: "We hid a post you wrote on a group board",
+    subject: "A post you wrote on Sikhi University was hidden",
+  },
+};
+
+/**
+ * The reason category the moderator chose, or null when none (or an unknown one)
+ * was given. Used where choosing one is required.
+ */
+export function requireGround(raw) {
+  return typeof raw === "string" && GROUNDS.includes(raw) ? raw : null;
+}
+export const GROUND_REQUIRED = "Choose the reason category: \"terms\" (breaks our Terms of Service) or \"illegal\" (may be unlawful content).";
 
 export function ensureModeration(env) {
   return schemaOnce(env.DB, "moderation_decisions", () => env.DB.prepare(
@@ -28,25 +68,27 @@ export function ensureModeration(env) {
 }
 
 /** Moderator's reason, cleaned; the house default when none was given. */
-export function cleanReason(raw) {
+export function cleanReason(raw, kind) {
   const r = String(raw == null ? "" : raw).replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 1000);
-  return r || DEFAULT_REASON;
+  return r || (KIND_TEXT[kind] && KIND_TEXT[kind].defaultReason) || DEFAULT_REASON;
 }
 
 /** The notice text. Pure, so it can be tested and quoted in the legal page. */
 export function statementOfReasons({ kind, ground, reason, decidedAt, reference }) {
   const what = MODERATION_KINDS[kind] || "something you posted";
+  const k = KIND_TEXT[kind] || {};
   const basis = ground === "illegal"
-    ? "The moderator considered that it may be unlawful content."
-    : "The moderator considered that it breaks our Terms of Service (acceptable use).";
+    ? (k.illegal || "The moderator considered that it may be unlawful content.")
+    : (k.terms || "The moderator considered that it breaks our Terms of Service (acceptable use).");
   return [
-    `We have removed ${what} on Sikhi University.`,
+    k.opening || `We have removed ${what} on Sikhi University.`,
     "",
     `When: ${new Date(decidedAt).toUTCString()}`,
     `Reason given: ${reason}`,
     basis,
-    "This decision was made by a person (a teacher of the course or one of our administrators). It was not made by an automated system.",
+    k.decider || "This decision was made by a person (a teacher of the course or one of our administrators). It was not made by an automated system.",
     `Reference: ${reference}`,
+    ...(k.after ? [k.after] : []),
     "",
     `If you think this was a mistake, you can appeal. Reply to ${APPEAL_ADDRESS} with the reference above and tell us why. A different person from the one who decided will look at it where we can, and we will tell you the outcome. We aim to answer within 7 days.`,
     "You can also use any route the law gives you, such as a court or the regulator where you live. How moderation works: https://sikhiuni.com/legal#moderation",
@@ -64,15 +106,19 @@ export async function recordRemoval(env, { userId, kind, target = null, courseId
     const id = newId();
     const now = Date.now();
     const g = GROUNDS.includes(ground) ? ground : "terms";
-    const why = cleanReason(reason);
+    const why = cleanReason(reason, kind);
     await env.DB.prepare("INSERT INTO moderation_decisions (id, user_id, kind, target, course_id, ground, reason, decided_by, decided_at) VALUES (?,?,?,?,?,?,?,?,?)")
       .bind(id, userId, kind, target, courseId, g, why, actor ? actor.id : null, now).run();
     const text = statementOfReasons({ kind, ground: g, reason: why, decidedAt: now, reference: id });
     await ensureNotifications(env);
     await env.DB.prepare("INSERT OR IGNORE INTO notifications (id, user_id, kind, course_id, title, body, url, dedupe, created_at) VALUES (?,?,?,?,?,?,?,?,?)")
-      .bind(newId(), userId, "moderation", courseId, `We removed ${MODERATION_KINDS[kind] || "something you posted"}`, `Reason: ${why}`.slice(0, 500), "/legal#moderation", `moderation:${id}`, now).run();
+      .bind(newId(), userId, "moderation", courseId, (KIND_TEXT[kind] && KIND_TEXT[kind].title) || `We removed ${MODERATION_KINDS[kind] || "something you posted"}`, `Reason: ${why}`.slice(0, 500), "/legal#moderation", `moderation:${id}`, now).run();
     const u = await env.DB.prepare("SELECT email FROM users WHERE id=?").bind(userId).first();
-    if (u && u.email) await sendEmail(env, u.email, "Something you posted on Sikhi University was removed", text);
+    // Sikhi Studio service accounts (organisations) have a placeholder .invalid
+    // address: nothing to send to, and sending would only bounce.
+    if (u && u.email && !/\.invalid$/i.test(u.email)) {
+      await sendEmail(env, u.email, (KIND_TEXT[kind] && KIND_TEXT[kind].subject) || "Something you posted on Sikhi University was removed", text);
+    }
     return id;
   } catch (e) {
     console.error("statement_of_reasons_failed", kind, (e && e.message) || e);

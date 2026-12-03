@@ -3,6 +3,7 @@ import { schemaOnce } from "./_schema-once.js";
 import { courseAccess, cleanText } from "./_course-auth.js";
 import { getSettings, isMuted, filterText } from "./_messaging.js";
 import { notify } from "./_notify.js";
+import { recordRemoval, requireGround, GROUND_REQUIRED } from "./_moderation.js";
 import { shuffled, cryptoRand } from "./_quiz-engine.js";
 
 // C8 groups within a course + group assignments (Moodle Groups, Canvas Groups).
@@ -19,6 +20,7 @@ import { shuffled, cryptoRand } from "./_quiz-engine.js";
 // POST teacher: { action:"create", courseId, name } | { action:"rename", groupId, name } | { action:"delete", groupId }
 //               { action:"members", groupId, userIds:[...] } | { action:"auto", courseId, size }
 //               { action:"group_mode", assignmentId, on:true|false }
+//               { action:"hide_post", postId, ground, reason? }  (statement of reasons, _moderation.js)
 // POST member:  { action:"post", groupId, body }
 
 export function ensureGroups(env) {
@@ -30,6 +32,10 @@ export function ensureGroups(env) {
     await run("CREATE TABLE IF NOT EXISTS group_assignments (assignment_id TEXT PRIMARY KEY, course_id TEXT NOT NULL, set_by TEXT, set_at INTEGER NOT NULL)");
     await run("CREATE TABLE IF NOT EXISTS group_posts (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, user_id TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL)");
     await run("CREATE INDEX IF NOT EXISTS idx_group_posts_group ON group_posts(group_id, created_at)");
+    // migrations/0038: a teacher can hide a board post. SQLite has no ADD COLUMN IF
+    // NOT EXISTS, so a database that already has the column answers "duplicate column".
+    try { await run("ALTER TABLE group_posts ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0"); }
+    catch (e) { if (!/duplicate column/i.test(String((e && e.message) || e))) throw e; }
   });
 }
 
@@ -63,12 +69,17 @@ export async function onRequestGet({ request, env }) {
     const members = ((await env.DB.prepare("SELECT m.group_id, u.id, u.name, u.email FROM group_members m JOIN users u ON u.id=m.user_id WHERE m.course_id=? ORDER BY u.name").bind(courseId).all()).results) || [];
     const placed = new Set(members.map((m) => m.id));
     const unassigned = (await learnersOf(env, courseId)).filter((l) => !placed.has(l.id));
-    return json({ scope: "teacher", groups: groups.map((g) => ({ ...g, members: members.filter((m) => m.group_id === g.id).map(({ group_id, ...m }) => m) })), unassigned, group_assignments: groupAssignments });
+    // Board posts, so the course's teachers (who may read the boards) can moderate them.
+    const posts = ((await env.DB.prepare("SELECT p.id, p.group_id, p.body, p.created_at, p.hidden, u.name FROM group_posts p JOIN course_groups g ON g.id=p.group_id " +
+      "LEFT JOIN users u ON u.id=p.user_id WHERE g.course_id=? ORDER BY p.created_at DESC LIMIT 500").bind(courseId).all()).results) || [];
+    return json({ scope: "teacher", groups: groups.map((g) => ({ ...g, members: members.filter((m) => m.group_id === g.id).map(({ group_id, ...m }) => m),
+      posts: posts.filter((p) => p.group_id === g.id).map((p) => ({ id: p.id, body: p.body, created_at: p.created_at, name: p.name || "Learner", hidden: !!p.hidden })) })),
+      unassigned, group_assignments: groupAssignments });
   }
   const g = await groupOf(env, courseId, user.id);
   if (!g) return json({ scope: "learner", group: null, group_assignments: groupAssignments });
   const names = ((await env.DB.prepare(`SELECT id, name FROM users WHERE id IN (${g.members.map(() => "?").join(",")})`).bind(...g.members).all()).results) || [];
-  const posts = ((await env.DB.prepare("SELECT p.id, p.body, p.created_at, p.user_id, u.name FROM group_posts p LEFT JOIN users u ON u.id=p.user_id WHERE p.group_id=? ORDER BY p.created_at DESC LIMIT 200").bind(g.id).all()).results) || [];
+  const posts = ((await env.DB.prepare("SELECT p.id, p.body, p.created_at, p.user_id, u.name FROM group_posts p LEFT JOIN users u ON u.id=p.user_id WHERE p.group_id=? AND p.hidden=0 ORDER BY p.created_at DESC LIMIT 200").bind(g.id).all()).results) || [];
   return json({ scope: "learner", group: { id: g.id, name: g.name, members: names.map((n) => ({ name: n.name || "Learner", me: n.id === user.id })) },
     posts: posts.map((p) => ({ id: p.id, body: p.body, created_at: p.created_at, name: p.name || "Learner", mine: p.user_id === user.id })), group_assignments: groupAssignments });
 }
@@ -94,6 +105,20 @@ export async function onRequestPost({ request, env }) {
     if (s.filter_enabled) { const f = filterText(body); if (f) return json({ error: f }, 400); }
     await env.DB.prepare("INSERT INTO group_posts (id, group_id, user_id, body, created_at) VALUES (?,?,?,?,?)").bind(newId(), g.id, user.id, body, now).run();
     await logEvent(env, user, "group_post", g.id, null, { targetType: "group" });
+    return json({ ok: true });
+  }
+
+  if (b.action === "hide_post") {
+    const p = await env.DB.prepare("SELECT p.id, p.user_id, p.hidden, g.course_id FROM group_posts p JOIN course_groups g ON g.id=p.group_id WHERE p.id=?").bind(String(b.postId || "")).first();
+    if (!p) return json({ error: "not found" }, 404);
+    const { user, error } = await courseAccess(env, request, p.course_id, "teacher");
+    if (error) return error;
+    const ground = requireGround(b.ground);
+    if (!ground) return json({ error: GROUND_REQUIRED }, 400);
+    if (p.hidden) return json({ ok: true });
+    await env.DB.prepare("UPDATE group_posts SET hidden=1 WHERE id=?").bind(p.id).run();
+    await logEvent(env, user, "group_post_hidden", p.id, null, { subject: p.user_id, targetType: "group_post" });
+    await recordRemoval(env, { userId: p.user_id, kind: "group_post", target: p.id, courseId: p.course_id, ground, reason: b.reason, actor: user });
     return json({ ok: true });
   }
 
