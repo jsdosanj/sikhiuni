@@ -169,7 +169,7 @@ describe("3. purge of expired rows", () => {
     const now = Date.now();
     sql.exec(`
       CREATE TABLE IF NOT EXISTS used_sso_tokens (token_hash TEXT PRIMARY KEY, used_at INTEGER NOT NULL);
-      INSERT INTO pending_registrations VALUES ('r-old','a@x.com','a','123456',0,0,${now - 1000},${now - 1e6}), ('r-new','b@x.com','b','123456',0,0,${now + 1e6},${now});
+      INSERT INTO pending_registrations (rsid, email, username, code, attempts, marketing, expires_at, created_at) VALUES ('r-old','a@x.com','a','123456',0,0,${now - 1000},${now - 1e6}), ('r-new','b@x.com','b','123456',0,0,${now + 1e6},${now});
       INSERT INTO password_reset_codes (psid, user_id, code, attempts, verified, expires_at, created_at) VALUES ('p-old','u1','1',0,0,${now - 1},${now - 1e6}), ('p-new','u1','2',0,0,${now + 1e6},${now});
       INSERT INTO pending_age_checks (ticket, email, source, expires_at, created_at) VALUES ('t-old','a@x.com','sso',${now - 1},${now - 1e6}), ('t-new','b@x.com','sso',${now + 1e6},${now});
       INSERT INTO used_sso_tokens VALUES ('old',${now - 2 * 86400000}), ('recent',${now - 3600000});
@@ -187,7 +187,8 @@ describe("4. sign-up does not reveal a registered address", () => {
   beforeEach(() => { fetchMock = vi.fn(async () => new Response("{}", { status: 200 })); vi.stubGlobal("fetch", fetchMock); });
   afterEach(() => { vi.unstubAllGlobals(); });
   const start = (email: string, username: string) => new Request("https://sikhiuni.com/api/auth/register-start", {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, username, birthYear: 1990, birthMonth: 6 }),
+    // country is required at the age step (3 December 2026); US keeps the floor at 16.
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, username, birthYear: 1990, birthMonth: 6, country: "US" }),
   });
 
   it("answers a registered and a new address identically", async () => {

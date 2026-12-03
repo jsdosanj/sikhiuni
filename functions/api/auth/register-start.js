@@ -3,7 +3,7 @@ import { checkRateLimit } from "../_rate-limit.js";
 import { handleProblem, normalizeHandle, HANDLE_PROBLEM_MESSAGE } from "./_handle-rules.js";
 import { registrationCodeTemplate, existingAccountTemplate } from "../../_email-templates.js";
 import { recordTrap } from "../_honeypot.js";
-import { MIN_AGE, ageInYears, isAgeBlocked, checkBirthDate, UNDER_AGE_MESSAGE } from "./_age.js";
+import { MIN_AGE, ageInYears, isAgeBlocked, checkBirthDate, resolveAgeRule, UNDER_AGE_MESSAGE } from "./_age.js";
 
 // POST /api/auth/register-start { username, email, marketing? }
 //
@@ -130,7 +130,14 @@ export async function onRequestPost(context) {
   }
 
   if (isAgeBlocked(request)) return json({ error: UNDER_AGE_MESSAGE, code: "age" }, 403);
-  const answer = checkBirthDate(body);
+  // The declared country is required; a missing or invalid one is a neutral 400.
+  // The stricter of Cloudflare's country and the answer sets the floor (18 for
+  // India, Kenya or the UAE). The floor and rule travel with the pending row so
+  // register-complete can record them. Nothing about where the person lives is
+  // stored beyond the rule code.
+  const rule = resolveAgeRule(request, body);
+  if (!rule.ok) return rule.response;
+  const answer = checkBirthDate(body, rule.floor);
   if (!answer.ok) return answer.response;
 
   const username = normalizeHandle(body?.username);
@@ -169,8 +176,8 @@ export async function onRequestPost(context) {
   const code = emailTaken ? UNUSABLE_CODE : randomCode();
   const now = Date.now();
   await env.DB.prepare(
-    "INSERT INTO pending_registrations (rsid, email, username, code, attempts, marketing, expires_at, created_at) VALUES (?,?,?,?,0,?,?,?)"
-  ).bind(rsid, email, username, code, marketing ? 1 : 0, now + RSID_TTL_MS, now).run();
+    "INSERT INTO pending_registrations (rsid, email, username, code, attempts, marketing, expires_at, created_at, age_floor, age_rule_country) VALUES (?,?,?,?,0,?,?,?,?,?)"
+  ).bind(rsid, email, username, code, marketing ? 1 : 0, now + RSID_TTL_MS, now, rule.floor, rule.rule).run();
 
   const sent = emailTaken ? await sendExistingAccountNotice(context, email) : await sendCode(context, email, code, username);
   if (sent === "failed") {

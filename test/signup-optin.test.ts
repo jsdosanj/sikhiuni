@@ -107,7 +107,8 @@ describe("GET /api/auth/sso — provision branch only", () => {
 
   const ageReq = () => new Request("https://sikhiuni.com/api/auth/age-confirm", {
     method: "POST", headers: { "content-type": "application/json", Cookie: "sikhiuni_age_ticket=t1" },
-    body: JSON.stringify({ birthYear: 1990, birthMonth: 6 }),
+    // country is required at the age step (3 December 2026); US keeps the floor at 16.
+    body: JSON.stringify({ birthYear: 1990, birthMonth: 6, country: "US" }),
   });
 
   it("age-confirm seeds marketing_optin from the held claim; absence is not consent", async () => {

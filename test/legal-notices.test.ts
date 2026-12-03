@@ -19,8 +19,8 @@ const legalAstro = readFileSync("web/src/pages/legal.astro", "utf8");
 
 const OPERATOR_EN = "Since 1 December 2026, Jasvant Dosanjh operates the service personally from Washington, United States, and is the data controller.";
 const OPERATOR_PA = "1 ਦਸੰਬਰ 2026 ਤੋਂ, ਜਸਵੰਤ ਦੋਸਾਂਝ ਵਾਸ਼ਿੰਗਟਨ, ਸੰਯੁਕਤ ਰਾਜ ਅਮਰੀਕਾ ਤੋਂ ਨਿੱਜੀ ਤੌਰ ’ਤੇ ਇਹ ਸੇਵਾ ਚਲਾਉਂਦੇ ਹਨ ਅਤੇ ਡਾਟਾ ਕੰਟਰੋਲਰ ਹਨ।";
-const AGE_EN = "You must be 16 or over to have an account. Anyone can read the public pages without one.";
-const AGE_PA = "ਖਾਤਾ ਰੱਖਣ ਲਈ ਤੁਹਾਡੀ ਉਮਰ 16 ਸਾਲ ਜਾਂ ਵੱਧ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ। ਜਨਤਕ ਸਫ਼ੇ ਕੋਈ ਵੀ ਬਿਨਾਂ ਖਾਤੇ ਦੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ।";
+const AGE_EN = "You must be 16 or over to have an account, or 18 or over if you live in India, Kenya or the United Arab Emirates. Anyone can read the public pages without one.";
+const AGE_PA = "ਖਾਤਾ ਰੱਖਣ ਲਈ ਤੁਹਾਡੀ ਉਮਰ 16 ਸਾਲ ਜਾਂ ਵੱਧ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ, ਜਾਂ ਜੇ ਤੁਸੀਂ ਭਾਰਤ, ਕੀਨੀਆ ਜਾਂ ਸੰਯੁਕਤ ਅਰਬ ਅਮੀਰਾਤ ਵਿੱਚ ਰਹਿੰਦੇ ਹੋ ਤਾਂ 18 ਸਾਲ ਜਾਂ ਵੱਧ। ਜਨਤਕ ਸਫ਼ੇ ਕੋਈ ਵੀ ਬਿਨਾਂ ਖਾਤੇ ਦੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ।";
 const PRECEDENCE_EN = "If the English and Panjabi versions differ, the English version applies.";
 const PRECEDENCE_PA = "ਜੇ ਅੰਗਰੇਜ਼ੀ ਅਤੇ ਪੰਜਾਬੀ ਰੂਪਾਂ ਵਿੱਚ ਫ਼ਰਕ ਹੋਵੇ, ਤਾਂ ਅੰਗਰੇਜ਼ੀ ਰੂਪ ਲਾਗੂ ਹੋਵੇਗਾ।";
 

@@ -69,11 +69,12 @@ describe('age step (first sign-in from a sister site)', () => {
     expect(f.node('password-form').classList.contains('hidden')).toBe(true);
     expect(f.node('signup-legal').classList.contains('hidden')).toBe(false);
     f.node('age-birth-month').value = '6'; f.node('age-birth-year').value = '1990';
+    f.node('age-country').value = 'GB'; // the age step also asks which country you live in (3 December 2026)
     f.respond(true, { ok: true, mfaRequired: false });
     await f.node('age-form').fire('submit');
     const [url, init] = f.fetch.mock.calls.at(-1)!;
     expect(url).toBe('/api/auth/age-confirm');
-    expect(JSON.parse(init.body)).toEqual({ birthMonth: 6, birthYear: 1990 });
+    expect(JSON.parse(init.body)).toEqual({ birthMonth: 6, birthYear: 1990, country: 'GB' });
     expect(f.location.href).toBe('/dashboard.html');
   });
   it('the sign-up step shows the Terms and Privacy links beside its button', () => {

@@ -69,6 +69,7 @@ function statefulEnv(seed: { users?: Row[] } = {}) {
             tables.pending_registrations.push({
               rsid: a[0], email: a[1], username: a[2], code: a[3],
               attempts: 0, marketing: a[4], expires_at: a[5], created_at: a[6],
+              age_floor: a[7], age_rule_country: a[8],
             });
             return { success: true };
           }
@@ -84,10 +85,10 @@ function statefulEnv(seed: { users?: Row[] } = {}) {
             tables.sessions.push({ id: a[0], user_id: a[1], expires_at: a[2], mfa_ok: a[3] ?? 1 });
             return { success: true };
           }
-          if (sql.startsWith("CREATE TABLE IF NOT EXISTS age_confirmations") || sql.startsWith("CREATE TABLE IF NOT EXISTS pending_age_checks")) return { success: true };
+          if (sql.startsWith("CREATE TABLE IF NOT EXISTS age_confirmations") || sql.startsWith("CREATE TABLE IF NOT EXISTS pending_age_checks") || sql.startsWith("ALTER TABLE age_confirmations ADD COLUMN")) return { success: true };
           if (sql.startsWith("INSERT OR REPLACE INTO age_confirmations")) {
             tables.age_confirmations = tables.age_confirmations.filter((r) => r.user_id !== a[0]);
-            tables.age_confirmations.push({ user_id: a[0], floor: a[1], confirmed_at: a[2] });
+            tables.age_confirmations.push({ user_id: a[0], floor: a[1], confirmed_at: a[2], age_rule_country: a[3] });
             return { success: true };
           }
           if (sql.startsWith("DELETE FROM age_confirmations WHERE user_id")) {
@@ -107,10 +108,12 @@ function statefulEnv(seed: { users?: Row[] } = {}) {
   return { env: { DB, ADMIN_EMAILS: "", SITE_URL: "https://sikhiuni.com" } as any, tables };
 }
 
-// An adult birth date by default; the age-screen tests below override it.
+// An adult birth date and a neutral country by default; the age-screen tests
+// below override them. country is required at the age step (3 December 2026);
+// US has no stricter rule, so the default floor stays 16.
 const startReq = (body: any, headers: Record<string, string> = {}) =>
   new Request("https://sikhiuni.com/api/auth/register-start", {
-    method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ birthYear: 1990, birthMonth: 6, ...body }),
+    method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ birthYear: 1990, birthMonth: 6, country: "US", ...body }),
   });
 const completeReq = (body: unknown, rsid?: string) =>
   new Request("https://sikhiuni.com/api/auth/register-complete", {
@@ -338,8 +341,10 @@ describe("POST /api/auth/register-complete", () => {
     expect(tables.sessions).toHaveLength(1);
     expect(tables.sessions[0].mfa_ok).toBe(1); // a brand-new account has no MFA
     expect(tables.pending_registrations).toHaveLength(0); // ticket consumed
-    // The age record: who, which minimum age, when. Never the date of birth.
-    expect(tables.age_confirmations).toEqual([{ user_id: tables.users[0].id, floor: 16, confirmed_at: expect.any(Number) }]);
+    // The age record: who, which minimum age, which country rule, when. Never
+    // the date of birth or the declared country. US set no stricter rule, so
+    // the floor is 16 and the rule is "default".
+    expect(tables.age_confirmations).toEqual([{ user_id: tables.users[0].id, floor: 16, confirmed_at: expect.any(Number), age_rule_country: "default" }]);
 
     const cookies = res.headers.getSetCookie?.() ?? [res.headers.get("Set-Cookie")!];
     expect(cookies.some((c: string) => /^su_session=/.test(c) && c.includes("HttpOnly"))).toBe(true);

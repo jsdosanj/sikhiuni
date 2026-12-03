@@ -1,5 +1,13 @@
 ---
 import Base from '../layouts/Base.astro';
+import { COUNTRY_CODES } from '../../../functions/api/auth/_countries.js';
+// Options for the age-step "Which country do you live in?" select: the 250
+// country codes with UK-English names, sorted by name. The server keeps only
+// which age rule applied, never this answer (functions/api/auth/_age.js).
+const regionNames = (() => { try { return new Intl.DisplayNames(['en-GB', 'en'], { type: 'region' }); } catch { return null; } })();
+const countryOptions = COUNTRY_CODES
+  .map((code) => ({ code, name: (regionNames && regionNames.of(code)) || code }))
+  .sort((a, b) => a.name.localeCompare(b.name, 'en-GB'));
 ---
 <Base title="Sign in / Sign up, Sikhi University" description="Sign in to Sikhi University, as a student to learn, or apply to teach." ambient="hall" noindex={true}>
   <!-- islogin (555-575): centered hero-midnight surface, flat crest, mono
@@ -84,6 +92,15 @@ import Base from '../layouts/Base.astro';
                 </select>
               </div>
             </fieldset>
+            <!-- Country of residence, required for the age rule. We keep only
+                 which rule applied, never this answer. -->
+            <label class="block" for="reg-country"><span class="field-label-dark">Which country do you live in?</span>
+              <select id="reg-country" name="country" required autocomplete="country" data-testid="reg-country" class="mt-2 w-full rounded-[2px] border border-white/[0.34] bg-navy px-3 py-3.5 text-base text-white focus:border-saffron focus:outline-none">
+                <option value="">Choose a country</option>
+                {countryOptions.map((c) => <option value={c.code}>{c.name}</option>)}
+              </select>
+              <span class="mt-1 block font-sans text-sm text-white/[0.5]">We use this to apply the age rule for where you live. We do not keep your answer, only which rule applied.</span>
+            </label>
             <label class="block"><span class="field-label-dark">Username</span>
               <input id="reg-username" type="text" autocomplete="username" placeholder="e.g. harjit" maxlength="20" data-testid="reg-username" class="mt-2 w-full rounded-[2px] border border-white/[0.34] bg-white/[0.05] px-4 py-3.5 text-base text-white placeholder:text-white/[0.55] focus:border-saffron focus:outline-none" />
               <span id="reg-username-note" class="mt-1 block font-sans text-sm text-white/[0.5]">Lowercase letters, numbers, _ or - . Up to 20 characters.</span>
@@ -129,7 +146,7 @@ import Base from '../layouts/Base.astro';
              (functions/api/auth/_age.js). Neutral, like the sign-up screen: no hint
              of the minimum age, which is checked server-side and never stored. -->
         <form id="age-form" class="mt-7 hidden space-y-5">
-          <p class="font-sans text-sm text-white/[0.72]">To finish signing in, please tell us the month and year you were born.</p>
+          <p class="font-sans text-sm text-white/[0.72]">To finish signing in, please tell us the month and year you were born, and which country you live in.</p>
           <fieldset><legend class="field-label-dark">Date of birth</legend>
             <div class="mt-2 flex gap-3">
               <label class="sr-only" for="age-birth-month">Birth month</label>
@@ -144,6 +161,15 @@ import Base from '../layouts/Base.astro';
               </select>
             </div>
           </fieldset>
+          <!-- Country of residence, required for the age rule. We keep only
+               which rule applied, never this answer. -->
+          <label class="block" for="age-country"><span class="field-label-dark">Which country do you live in?</span>
+            <select id="age-country" name="country" required autocomplete="country" data-testid="age-country" class="mt-2 w-full rounded-[2px] border border-white/[0.34] bg-navy px-3 py-3.5 text-base text-white focus:border-saffron focus:outline-none">
+              <option value="">Choose a country</option>
+              {countryOptions.map((c) => <option value={c.code}>{c.name}</option>)}
+            </select>
+            <span class="mt-1 block font-sans text-sm text-white/[0.5]">We use this to apply the age rule for where you live. We do not keep your answer, only which rule applied.</span>
+          </label>
           <button id="age-btn" type="submit" data-testid="age-submit" class="btn btn-primary w-full justify-center">Continue</button>
         </form>
 
@@ -176,6 +202,21 @@ import Base from '../layouts/Base.astro';
     const errEl = document.getElementById('err')!;
     if (e) errEl.innerHTML = `<div class="rounded-[2px] border-l-4 border-saffron bg-surface p-3 font-sans text-sm text-ink"><strong>${esc(e)}</strong></div>`;
     const out = document.getElementById('out')!;
+
+    // Preselect the country select to this browser's own Cloudflare country,
+    // when known. Best effort: a failure leaves the neutral "Choose a country".
+    (async () => {
+      try {
+        const r = await fetch('/api/auth/age-confirm', { credentials: 'same-origin' });
+        const d = await r.json();
+        const code = d && typeof d.country === 'string' ? d.country : '';
+        if (!code) return;
+        for (const id of ['reg-country', 'age-country']) {
+          const sel = document.getElementById(id) as HTMLSelectElement | null;
+          if (sel && Array.from(sel.options || []).some((o) => o.value === code)) sel.value = code;
+        }
+      } catch { /* leave the neutral option selected */ }
+    })();
 
     const notice = (html: string) => { out.innerHTML = `<div class="rounded-[2px] border-l-4 border-saffron bg-surface p-3 font-sans text-sm text-ink">${html}</div>`; };
     const problem = (msg: string) => notice(`<strong>${esc(msg)}</strong>`);
@@ -284,6 +325,7 @@ import Base from '../layouts/Base.astro';
         const { ok, d } = await postJson('/api/auth/age-confirm', {
           birthMonth: Number((document.getElementById('age-birth-month') as HTMLSelectElement).value) || null,
           birthYear: Number((document.getElementById('age-birth-year') as HTMLSelectElement).value) || null,
+          country: (document.getElementById('age-country') as HTMLSelectElement).value || null,
         });
         if (!ok && d.code === 'age') { ageForm.innerHTML = ''; signupLegal.classList.toggle('hidden', true); problem(d.error); return; } // no retry with a different answer
         if (!ok && d.code === 'no_pending_check') { hideAgeStep(); problem(d.error); return; }
@@ -315,6 +357,7 @@ import Base from '../layouts/Base.astro';
         marketing: (document.getElementById('marketing') as HTMLInputElement).checked,
         birthMonth: Number((document.getElementById('reg-birth-month') as HTMLSelectElement).value) || null,
         birthYear: Number((document.getElementById('reg-birth-year') as HTMLSelectElement).value) || null,
+        country: (document.getElementById('reg-country') as HTMLSelectElement).value || null,
         // Honeypot: always empty for a real person.
         hp_trap_x: (document.getElementById('reg-hp-trap-x') as HTMLInputElement).value,
       };

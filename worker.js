@@ -24,7 +24,7 @@ import { onRequestGet as authSsoGet } from "./functions/api/auth/sso.js";
 import { onRequestPost as authSignupPost } from "./functions/api/auth/signup.js";
 import { onRequestPost as authRegisterStartPost } from "./functions/api/auth/register-start.js";
 import { onRequestPost as authRegisterCompletePost } from "./functions/api/auth/register-complete.js";
-import { onRequestPost as authAgeConfirmPost } from "./functions/api/auth/age-confirm.js";
+import { onRequestGet as authAgeConfirmGet, onRequestPost as authAgeConfirmPost } from "./functions/api/auth/age-confirm.js";
 import { onRequestPost as authLoginPost } from "./functions/api/auth/login.js";
 import { onRequestPost as authForgotPasswordPost } from "./functions/api/auth/forgot-password.js";
 import { onRequestPost as authVerifyResetCodePost } from "./functions/api/auth/verify-reset-code.js";
@@ -135,7 +135,7 @@ const routes = {
   "/api/auth/signup": { POST: authSignupPost },  // 410 since 2026-09-06 — kept so a stale client gets an explicit answer
   "/api/auth/register-start": { POST: authRegisterStartPost },
   "/api/auth/register-complete": { POST: authRegisterCompletePost },
-  "/api/auth/age-confirm": { POST: authAgeConfirmPost },
+  "/api/auth/age-confirm": { GET: authAgeConfirmGet, POST: authAgeConfirmPost },
   "/api/auth/login": { POST: authLoginPost },
   "/api/auth/forgot-password": { POST: authForgotPasswordPost },
   "/api/auth/verify-reset-code": { POST: authVerifyResetCodePost },

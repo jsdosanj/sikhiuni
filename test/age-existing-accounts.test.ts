@@ -16,7 +16,8 @@ async function setup() {
 }
 const login = () => new Request("https://sikhiuni.com/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ identifier: "old", password: PW }) });
 const ticketOf = (r: Response) => (r.headers.get("set-cookie") || "").match(/sikhiuni_age_ticket=(\w+)/)![1];
-const confirm = (ticket: string, birthYear: number) => new Request("https://sikhiuni.com/api/auth/age-confirm", { method: "POST", headers: { "content-type": "application/json", Cookie: `sikhiuni_age_ticket=${ticket}` }, body: JSON.stringify({ birthMonth: 1, birthYear }) });
+// country is required at the age step (3 December 2026); GB has no stricter rule, so the floor stays 16.
+const confirm = (ticket: string, birthYear: number) => new Request("https://sikhiuni.com/api/auth/age-confirm", { method: "POST", headers: { "content-type": "application/json", Cookie: `sikhiuni_age_ticket=${ticket}` }, body: JSON.stringify({ birthMonth: 1, birthYear, country: "GB" }) });
 
 async function load(on: boolean) {
   vi.resetModules();

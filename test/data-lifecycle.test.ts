@@ -70,7 +70,7 @@ function makeEnv() {
     INSERT INTO cohort_members VALUES ('co1','u1',${now});
     INSERT INTO push_subs (endpoint, p256dh, auth, user_id, created_at) VALUES ('https://push/x','k','a','u1',${now});
     INSERT INTO daily_activity VALUES ('u1','2026-12-01',1200);
-    INSERT INTO age_confirmations VALUES ('u1',16,${now});
+    INSERT INTO age_confirmations (user_id, floor, confirmed_at) VALUES ('u1',16,${now});
     INSERT INTO pending_age_checks (ticket, email, source, expires_at, created_at) VALUES ('t','u1@x.com','sso',${now + 1e6},${now});
     INSERT INTO announcements (id, course_id, author_id, author_name, body, created_at) VALUES ('an1','C','u1','u1@x.com','Class moved',${now});
   `);

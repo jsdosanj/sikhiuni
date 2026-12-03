@@ -4,7 +4,7 @@ import { identifierRef } from "../_audit.js";
 import { hashPassword } from "../../_password.js";
 import { insertUserWithOptin } from "./_onboarding.js";
 import { RSID_COOKIE } from "./register-start.js";
-import { recordAgeConfirmation } from "./_age.js";
+import { recordAgeConfirmation, MIN_AGE, DEFAULT_AGE_RULE } from "./_age.js";
 
 // POST /api/auth/register-complete { code, password }
 //
@@ -37,7 +37,7 @@ export async function onRequestPost(context) {
   // record is live and under the cap; the comparison comes after. See
   // verify-reset-code.js for why this is not a read followed by a write.
   const pending = await env.DB.prepare(
-    "UPDATE pending_registrations SET attempts = attempts + 1 WHERE rsid = ? AND expires_at > ? AND attempts < ? RETURNING rsid, email, username, code, attempts, marketing, created_at"
+    "UPDATE pending_registrations SET attempts = attempts + 1 WHERE rsid = ? AND expires_at > ? AND attempts < ? RETURNING rsid, email, username, code, attempts, marketing, created_at, age_floor, age_rule_country"
   ).bind(rsid, now, MAX_ATTEMPTS).first();
   if (!pending) {
     const spent = await env.DB.prepare(
@@ -73,9 +73,13 @@ export async function onRequestPost(context) {
   const passwordHash = await hashPassword(password);
 
   // register-start only writes a pending row after the age step passes, so the
-  // row's created_at is when this person confirmed their age. Recorded before the
-  // account, so an account never exists without its age record.
-  await recordAgeConfirmation(env, id, Number(pending.created_at) || now);
+  // row's created_at is when this person confirmed their age, and it carries the
+  // floor and country rule that applied. Recorded before the account, so an
+  // account never exists without its age record. A row written before country
+  // rules has no floor or rule, so it falls back to 16 and "default".
+  const ageFloor = Number(pending.age_floor) || MIN_AGE;
+  const ageRule = pending.age_rule_country || DEFAULT_AGE_RULE;
+  await recordAgeConfirmation(env, id, Number(pending.created_at) || now, ageFloor, ageRule);
   try {
     await insertUserWithOptin(env, {
       id, email: pending.email, name: null, role, createdAt: now,

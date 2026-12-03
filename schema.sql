@@ -38,7 +38,9 @@ CREATE TABLE IF NOT EXISTS pending_registrations (
   attempts   INTEGER NOT NULL DEFAULT 0,
   marketing  INTEGER NOT NULL DEFAULT 0,
   expires_at INTEGER NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  age_floor  INTEGER,                   -- the floor worked out at register-start (0037)
+  age_rule_country TEXT                 -- the country rule that set it: "IN"/"KE"/"AE"/"default" (0037)
 );
 CREATE INDEX IF NOT EXISTS idx_pending_reg_email ON pending_registrations(email);
 
@@ -560,7 +562,7 @@ CREATE INDEX IF NOT EXISTS idx_daily_activity_user_day ON daily_activity(user_id
 
 -- Age step (migrations/0032_age_confirmations.sql). Only that the person confirmed the
 -- minimum age, which age, and when; never a date of birth.
-CREATE TABLE IF NOT EXISTS age_confirmations (user_id TEXT PRIMARY KEY, floor INTEGER NOT NULL, confirmed_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS age_confirmations (user_id TEXT PRIMARY KEY, floor INTEGER NOT NULL, confirmed_at INTEGER NOT NULL, age_rule_country TEXT);
 CREATE TABLE IF NOT EXISTS pending_age_checks (ticket TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT, marketing INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL, user_id TEXT, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_pending_age_checks_email ON pending_age_checks(email);
 

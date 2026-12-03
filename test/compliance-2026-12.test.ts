@@ -8,8 +8,8 @@ const legal = readFileSync("site/legal.html", "utf8");
 const worker = readFileSync("worker.js", "utf8");
 
 describe("legal page (site/legal.html, the source /legal is built from)", () => {
-  it("states the minimum age as 16, the same sentence sikhi.io uses", () => {
-    expect(legal).toContain("You must be 16 or over to have an account. Anyone can read the public pages without one.");
+  it("states the minimum age as 16, and 18 for India, Kenya and the UAE, the same sentence sikhi.io uses", () => {
+    expect(legal).toContain("You must be 16 or over to have an account, or 18 or over if you live in India, Kenya or the United Arab Emirates. Anyone can read the public pages without one.");
     expect(legal).not.toMatch(/\b14\b/);
   });
   it("names the operator as the individual, as sikhi.io does", () => {
