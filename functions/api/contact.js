@@ -50,7 +50,7 @@ export const REPORT_CATEGORIES = {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const oneLine = (s) => String(s).replace(/[\r\n]+/g, " ").trim();
 
-async function ensureTable(env) {
+export async function ensureTable(env) {
   await env.DB.prepare(
     "CREATE TABLE IF NOT EXISTS feedback (" +
     "id TEXT PRIMARY KEY, user_id TEXT, email TEXT, course_id TEXT, " +

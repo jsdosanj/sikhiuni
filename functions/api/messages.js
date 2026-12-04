@@ -1,8 +1,9 @@
 import { json, getUser, newId, logEvent } from "./_lib.js";
 import { canTeach, isEnrolled, validCourseId, cleanText } from "./_course-auth.js";
 import { ensureMessaging, getSettings, isMuted, isBlocked, filterText, pairKey, peerDmsOn, setPeerDms } from "./_messaging.js";
-import { notify } from "./_notify.js";
+import { notify, sendEmail } from "./_notify.js";
 import { recordRemoval } from "./_moderation.js";
+import { REPORT_REASONS, REPORT_THANKS, reasonCategory, reportReasonText } from "./report.js";
 
 // C18 classmate direct messages (plan "Messaging design", approved 2026-11-11).
 // - Only between members (enrolled learners or teachers) of the same course, where DMs are on.
@@ -27,7 +28,7 @@ import { recordRemoval } from "./_moderation.js";
 // POST /api/messages { action:"send", conversationId, body }
 // POST /api/messages { action:"accept"|"decline", conversationId }
 // POST /api/messages { action:"block"|"unblock", userId }
-// POST /api/messages { action:"report", messageId, reason? }
+// POST /api/messages { action:"report", messageId, category?, reason? }   category: report.js REPORT_REASONS (default "other")
 // POST /api/messages { action:"resolve", reportId, hideMessage?, reason? }   (teacher of the course | admin)
 // POST /api/messages { action:"set_peer_dms", enabled }   my "Messages with classmates" switch
 
@@ -222,10 +223,21 @@ export async function onRequestPost({ request, env }) {
       const m = await env.DB.prepare("SELECT m.id, m.conversation_id, m.sender_id, c.course_id, c.requester_id, c.recipient_id FROM dm_messages m JOIN dm_conversations c ON c.id=m.conversation_id WHERE m.id=?").bind(String(b.messageId || "")).first();
       if (!m || (user.id !== m.requester_id && user.id !== m.recipient_id)) return json({ error: "not found" }, 404);
       if (m.sender_id === user.id) return json({ error: "You can't report your own message." }, 400);
-      await env.DB.prepare("INSERT OR IGNORE INTO dm_reports (id, message_id, conversation_id, course_id, reporter_id, reason, created_at) VALUES (?,?,?,?,?,?,?)")
-        .bind(newId(), m.id, m.conversation_id, m.course_id, user.id, cleanText(b.reason, 500) || null, now).run();
-      await logEvent(env, user, "dm_report", m.conversation_id, null, { subject: m.sender_id, targetType: "conversation" });
-      return json({ ok: true });
+      // The reason category (same list as every other Report button) leads the stored
+      // reason, so the existing queues show it without a schema change.
+      const category = b.category === undefined ? "other" : reasonCategory(b.category);
+      if (!category) return json({ error: "Please choose what is wrong.", field: "category" }, 400);
+      const ins = await env.DB.prepare("INSERT OR IGNORE INTO dm_reports (id, message_id, conversation_id, course_id, reporter_id, reason, created_at) VALUES (?,?,?,?,?,?,?)")
+        .bind(newId(), m.id, m.conversation_id, m.course_id, user.id, reportReasonText(category, cleanText(b.reason, 400)), now).run();
+      await logEvent(env, user, "dm_report", m.conversation_id, "category=" + category, { subject: m.sender_id, targetType: "conversation" });
+      // Grooming, self-harm and illegal content also go straight to the moderation
+      // inbox, not only to the course queue. The email names the reporter (moderators only).
+      if (REPORT_REASONS[category].urgent && ins && ins.meta && ins.meta.changes) {
+        await sendEmail(env, "akaal@sikhi.io", `URGENT SikhiUni message report (${category})`,
+          `A direct message was reported as: ${REPORT_REASONS[category].label}.\nCourse: ${m.course_id}\nConversation: ${m.conversation_id}\nMessage: ${m.id}\nSender account: ${m.sender_id}\n` +
+          `Reported by: ${user.email || "(no email)"} (account ${user.id}). Moderators only: never tell the sender.\n\nOpen the queue: https://sikhiuni.com/messages (administrators) or Course tools (teachers).`);
+      }
+      return json({ ok: true, message: REPORT_THANKS });
     }
     const r = await env.DB.prepare("SELECT * FROM dm_reports WHERE id=?").bind(String(b.reportId || "")).first();
     if (!r) return json({ error: "not found" }, 404);

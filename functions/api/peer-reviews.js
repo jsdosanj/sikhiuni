@@ -82,9 +82,9 @@ export async function onRequestGet({ request, env }) {
   let received = [];
   if (doneMine || settings.status === "closed") {
     received = ((await env.DB.prepare(
-      "SELECT r.comment, r.rubric_scores, rv.name AS reviewer FROM peer_reviews r JOIN submissions s ON s.id=r.submission_id LEFT JOIN users rv ON rv.id=r.reviewer_id " +
+      "SELECT r.id, r.comment, r.rubric_scores, rv.name AS reviewer FROM peer_reviews r JOIN submissions s ON s.id=r.submission_id LEFT JOIN users rv ON rv.id=r.reviewer_id " +
       "WHERE r.assignment_id=? AND s.user_id=? AND r.status='done' AND r.hidden=0 ORDER BY r.submitted_at").bind(a.id, user.id).all()).results || [])
-      .map((r, i) => ({ reviewer: settings.anonymous ? `Classmate ${i + 1}` : r.reviewer || "Classmate", comment: r.comment, rubric_scores: r.rubric_scores ? JSON.parse(r.rubric_scores) : null }));
+      .map((r, i) => ({ id: r.id, reviewer: settings.anonymous ? `Classmate ${i + 1}` : r.reviewer || "Classmate", comment: r.comment, rubric_scores: r.rubric_scores ? JSON.parse(r.rubric_scores) : null }));
   }
   return json({ scope: "learner", title: a.title, settings: { status: settings.status, anonymous: !!settings.anonymous }, rubric, to_review, received,
     received_note: doneMine || settings.status === "closed" ? null : "Feedback on your work appears once you've finished your own reviews." });

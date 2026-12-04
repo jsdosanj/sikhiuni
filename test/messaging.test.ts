@@ -154,7 +154,7 @@ describe("who can read a conversation", () => {
     expect((await P(messages, "sa", { action: "report", messageId: msgId, reason: "rude" })).status).toBe(200);
     expect((await G(messages, "sadm", "/api/messages?conversation=" + id)).body.conversation.viewer).toBe("moderator");
     const q = await G(messages, "st", "/api/messages?reports=C");
-    expect(q.body.reports[0]).toMatchObject({ body: "reply", sender: "Baljit", reason: "rude" });
+    expect(q.body.reports[0]).toMatchObject({ body: "reply", sender: "Baljit", reason: "Something else: rude" }); // no category from an old client: filed as "other"
     expect((await G(messages, "stB", "/api/messages?reports=C")).status).toBe(403);
     expect((await G(messages, "st", "/api/messages?reports=all")).status).toBe(403);
     expect((await G(messages, "sadm", "/api/messages?reports=all")).body.reports).toHaveLength(1);

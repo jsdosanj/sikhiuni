@@ -52,6 +52,7 @@ import { onRequestPost as teacherApplyPost } from "./functions/api/teacher/apply
 import { onRequestGet as adminAppsGet, onRequestPost as adminAppsPost } from "./functions/api/admin/applications.js";
 import { onRequestPost as feedbackPost } from "./functions/api/feedback.js";
 import { onRequestPost as contactPost } from "./functions/api/contact.js";
+import { onRequestPost as reportPost } from "./functions/api/report.js";
 import { onRequestGet as adminFeedbackGet } from "./functions/api/admin/feedback.js";
 import { onRequestGet as adminStatsGet } from "./functions/api/admin/stats.js";
 import { onRequestGet as adminUsersGet, onRequestPost as adminUsersPost } from "./functions/api/admin/users.js";
@@ -161,6 +162,7 @@ const routes = {
   "/api/admin/applications": { GET: adminAppsGet, POST: adminAppsPost },
   "/api/feedback": { POST: feedbackPost },
   "/api/contact": { POST: contactPost },
+  "/api/report": { POST: reportPost },
   "/api/admin/feedback": { GET: adminFeedbackGet },
   "/api/admin/stats": { GET: adminStatsGet },
   "/api/admin/users": { GET: adminUsersGet, POST: adminUsersPost },
@@ -250,6 +252,7 @@ const RATE_LIMITS = {
   "/api/translate": { limit: 60, window: 60 },     // paid Workers AI — cap per-IP cost
   "/api/feedback": { limit: 15, window: 60 },
   "/api/contact": { limit: 5, window: 600 },  // public form that sends mail: 5 per IP per 10 min
+  "/api/report": { limit: 5, window: 60 },  // in-app Report button (also one per item and 20 a day per account, report.js)
   "/api/account/activity": { limit: 5, window: 60 },  // sign out everywhere
   "/api/account/rules-reminder": { limit: 10, window: 60 },  // records that the 90-day rules reminder was shown
   "/api/activity/settings": { limit: 20, window: 60 },  // activity timer switch and history delete
