@@ -8,6 +8,7 @@ import Base from '../layouts/Base.astro';
   <div id="teacher-courses"></div>
   <script>
     import { iconSvg } from '../lib/icons';
+    import { reportFromButton } from '../lib/report-dialog';
     const esc = (s: unknown) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
     function badge(level: string) {
@@ -41,8 +42,20 @@ import Base from '../layouts/Base.astro';
           ${p.areas && p.areas.length ? `<div class="mt-4 flex flex-wrap gap-2">${p.areas.map((a: string) => `<span class="chip-status text-navy border-line">${esc(a)}</span>`).join('')}</div>` : ''}
           ${p.links && p.links.length ? `<div class="mt-4 flex flex-wrap gap-3 font-sans text-sm">${p.links.map((l: any) => `<a class="underline hover:text-saffron-deep" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.kind)}</a>`).join('')}</div>` : ''}
           ${p.claimedProfessor ? `<p class="mt-4 font-mono text-[11px] text-muted">Courses authored as <a class="underline hover:text-navy" href="/professor/${esc(p.claimedProfessor.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''))}">${esc(p.claimedProfessor)}</a></p>` : ''}
+          <p class="mt-8"><button type="button" id="tp-report" class="font-sans text-xs text-muted underline">Report</button></p>
         </div>
       `;
+      // Report this profile (POST /api/report, type "profile"). Signed out, the report
+      // form at /contact takes it with no account.
+      const rb = document.getElementById('tp-report') as HTMLButtonElement | null;
+      if (rb) rb.addEventListener('click', async () => {
+        const me = await fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => ({}));
+        if (!me || !me.user) { location.href = '/contact?topic=report&url=' + encodeURIComponent(location.href); return; }
+        reportFromButton(rb, 'Report this profile', async (c) => {
+          const r = await fetch('/api/report', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'profile', id: p.slug, ...c }) });
+          return { ok: r.ok, status: r.status, d: await r.json().catch(() => ({})) };
+        });
+      });
     }
 
     async function renderCourses(p: any) {

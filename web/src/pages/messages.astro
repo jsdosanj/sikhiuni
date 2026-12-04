@@ -40,6 +40,7 @@ const field = 'w-full border border-line bg-surface px-3 py-2 font-sans text-[15
   </section>
   <template id="m-cls" data-field={field}></template>
   <script>
+    import { reportFromButton } from '../lib/report-dialog';
     type Any = any;
     const FIELD = (document.getElementById('m-cls') as HTMLElement).dataset.field || '';
     const $ = (id: string) => document.getElementById(id) as Any;
@@ -100,12 +101,8 @@ const field = 'w-full border border-line bg-surface px-3 py-2 font-sans text-[15
         await loadList();
         if (act === 'accept') openConv(c.id); else { $('m-thread').innerHTML = `<p class="text-muted">${act === 'block' ? 'Blocked.' : 'Declined.'}</p>`; current = null; }
       }));
-      box.querySelectorAll('[data-report]').forEach((b: Any) => b.addEventListener('click', async () => {
-        const reason = prompt('What is wrong with this message? (optional)');
-        if (reason === null) return;
-        const res = await api('/api/messages', { action: 'report', messageId: b.dataset.report, reason });
-        b.textContent = res.ok ? 'Reported to the course teachers' : errText(res); b.disabled = true;
-      }));
+      box.querySelectorAll('[data-report]').forEach((b: Any) => b.addEventListener('click', () =>
+        reportFromButton(b, 'Report this message', (c) => api('/api/messages', { action: 'report', messageId: b.dataset.report, category: c.category, reason: c.details }))));
       const form = document.getElementById('m-send');
       if (form) form.addEventListener('submit', async (e) => {
         e.preventDefault();
