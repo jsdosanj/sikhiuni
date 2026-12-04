@@ -3,6 +3,7 @@ import { checkRateLimit, rateLimitClient } from './functions/api/_rate-limit.js'
 import { logEvent } from './functions/api/_lib.js';
 import { pruneAudit, verifyChain } from './functions/api/_audit.js';
 import { expiredRowPurges } from './functions/api/_purge.js';
+import { drainR2DeletionQueue } from './functions/api/account/_erase.js';
 import { decoyResponse, scanCanaries, honeypotBlocked, recordTrap, honeypotCanaryCount24h } from './functions/api/_honeypot.js';
 import { queueDueSoon, sendDigests, pruneNotifications } from './functions/api/_notify.js';
 import { getLearningUser } from './functions/api/_learning-user.js';
@@ -424,6 +425,8 @@ async function pruneExpired(env) {
       result[table] = meta.changes;
     } catch (e) { result[table] = `error: ${String(e)}`; }
   }
+  // Stored files of deleted accounts that could not be removed at deletion time.
+  try { result.r2_deletion_queue = await drainR2DeletionQueue(env); } catch (e) { result.r2_deletion_queue = `error: ${String(e)}`; }
   // Audit retention + minimisation, then a tamper check of the newest rows.
   try { result.audit = await pruneAudit(env.DB, nowMs); } catch (e) { result.audit = `error: ${String(e)}`; }
   try {

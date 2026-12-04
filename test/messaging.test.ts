@@ -28,7 +28,7 @@ function makeEnv() {
   `);
   for (const [sid, uid] of [["st", "t"], ["stB", "tB"], ["sadm", "adm"], ["sa", "amar"], ["sb", "bal"], ["sc", "cha"], ["so", "out"]])
     sql.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?,?,?)").run(sid, uid, now + 1e7);
-  const DB = { prepare(q: string) { let a: any[] = []; const st = { bind(...v: any[]) { a = v; return st; }, async run() { const r = sql.prepare(q).run(...a); return { success: true, meta: { changes: Number(r.changes) } }; }, async first() { return (sql.prepare(q).get(...a) as any) || null; }, async all() { return { results: sql.prepare(q).all(...a) }; } }; return st; } };
+  const DB = { prepare(q: string) { let a: any[] = []; const st = { bind(...v: any[]) { a = v; return st; }, async run() { const r = sql.prepare(q).run(...a); return { success: true, meta: { changes: Number(r.changes) } }; }, async first() { return (sql.prepare(q).get(...a) as any) || null; }, async all() { return { results: sql.prepare(q).all(...a) }; } }; return st; }, async batch(list: any[]) { sql.exec("BEGIN"); try { const out = []; for (const s of list) out.push(await s.run()); sql.exec("COMMIT"); return out; } catch (e) { sql.exec("ROLLBACK"); throw e; } } };
   return { DB, MEDIA: { delete: async () => {} } };
 }
 const req = (sid: string, path: string, body?: any) => new Request("https://sikhiuni.com" + path, body === undefined

@@ -595,3 +595,7 @@ CREATE INDEX IF NOT EXISTS idx_moderation_decisions_user ON moderation_decisions
 -- rules_reminders: when the 90-day reminder of the rules was last shown on the
 -- dashboard (functions/api/account/rules-reminder.js). Deleted with the account.
 CREATE TABLE IF NOT EXISTS rules_reminders (user_id TEXT PRIMARY KEY, shown_at INTEGER NOT NULL);
+
+-- Account deletion (migrations/0039_r2_deletion_queue.sql): keys of a deleted
+-- account's stored files still to be removed from R2; retried by the daily cron.
+CREATE TABLE IF NOT EXISTS r2_deletion_queue (key TEXT PRIMARY KEY, queued_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT);

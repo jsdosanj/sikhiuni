@@ -290,6 +290,7 @@ const links = [['path','My path','/dashboard'],['studio','Study studio','/dashbo
                 <button id="pf-del-go" class="btn border border-danger/40 text-danger hover:bg-danger/10">Permanently delete</button>
                 <button id="pf-del-cancel" class="btn">Cancel</button>
               </div>
+              <p id="pf-del-msg" class="mt-2 font-sans text-sm text-danger" role="status" aria-live="polite"></p>
             </div>
           </div>`;
         document.getElementById('pf-export').addEventListener('click', () => { window.location.href = '/api/account/export'; });
@@ -389,8 +390,16 @@ const links = [['path','My path','/dashboard'],['studio','Study studio','/dashbo
           if (confirm !== 'DELETE') { document.getElementById('pf-del-input').focus(); return; }
           btn.disabled = true; btn.textContent = 'Deleting…';
           api('/api/account/delete', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }).then((res) => {
-            if (res && res.ok) { try { Object.keys(localStorage).filter((k) => k.indexOf('su_v1_') === 0).forEach((k) => localStorage.removeItem(k)); } catch (e) {} location.href = '/?deleted=1'; }
-            else { btn.disabled = false; btn.textContent = 'Permanently delete'; }
+            // Deleted (fully, or with files still queued): show the confirmation screen.
+            // Not deleted: say so plainly; nothing was removed (the erasure is atomic).
+            if (res && res.deleted) {
+              try { Object.keys(localStorage).filter((k) => k.indexOf('su_v1_') === 0).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+              try { sessionStorage.setItem('su_deleted_result', JSON.stringify(res)); } catch (e) {}
+              location.href = '/account-deleted';
+            } else {
+              btn.disabled = false; btn.textContent = 'Permanently delete';
+              document.getElementById('pf-del-msg').textContent = (res && res.message) || 'Your account was not deleted. Nothing was removed. Please try again, or email akaal@sikhi.io.';
+            }
           });
         });
         document.getElementById('pf-save').addEventListener('click', () => {

@@ -1,0 +1,31 @@
+---
+import Base from '../layouts/Base.astro';
+// Confirmation screen after "Delete my account" (user controls audit, 4 December
+// 2026, M5). The dashboard stores the server's answer in sessionStorage
+// (su_deleted_result) and comes here; nothing about the person is in the URL.
+---
+<Base title="Account deleted, Sikhi University" description="Your Sikhi University account has been deleted." autoTranslate={false} ambient="hall" noindex={true}>
+  <section class="wrap max-w-2xl py-16">
+    <h1 class="text-3xl font-bold">Your account has been deleted</h1>
+    <div id="del-summary" class="mt-6 space-y-4 font-sans text-base leading-relaxed">
+      <p>Your Sikhi University account and the records linked to it have been removed.</p>
+    </div>
+    <p class="mt-6 font-sans text-sm text-muted">Our security log keeps only your old account number, the action and the time, for up to 2 years. Database recovery copies can hold deleted data for up to 30 days. Questions: <a class="underline" href="mailto:akaal@sikhi.io">akaal@sikhi.io</a>.</p>
+    <p class="mt-6"><a href="/" class="btn btn-primary">Back to the home page</a></p>
+  </section>
+  <script>
+    const box = document.getElementById('del-summary');
+    let r = null;
+    try { r = JSON.parse(sessionStorage.getItem('su_deleted_result') || 'null'); } catch (e) { r = null; }
+    const add = (text) => { const p = document.createElement('p'); p.textContent = text; box.appendChild(p); };
+    if (r) {
+      if (r.filesPending) add(`${r.filesPending} stored file(s) could not be removed straight away. They are queued and we retry every day. If any remain after 7 days, email akaal@sikhi.io.`);
+      if (Array.isArray(r.sites)) {
+        const ul = document.createElement('ul'); ul.className = 'list-disc pl-6';
+        for (const s of r.sites) { const li = document.createElement('li'); li.textContent = `${s.label}: ${s.text}`; ul.appendChild(li); }
+        const h = document.createElement('p'); h.className = 'font-semibold'; h.textContent = 'Your other accounts:'; box.appendChild(h); box.appendChild(ul);
+      }
+      add(r.emailSent ? 'We have sent a confirmation to your email address.' : 'We could not send a confirmation email. This page is your confirmation.');
+    }
+  </script>
+</Base>

@@ -158,7 +158,8 @@ describe("facts in the notice match the code", () => {
     const login = readFileSync("functions/api/auth/login.js", "utf8");
     expect(login).toContain('const ref = u ? u.id : await identifierRef(env, identifier);');
     expect(login).toMatch(/logEvent\(env, \{ id: u\.id, role: u\.role \}, "login", u\.id/);
-    expect(readFileSync("functions/api/account/delete.js", "utf8")).toContain("redactIdentifiers(env.DB, env,");
+    expect(readFileSync("functions/api/account/_erase.js", "utf8")).toContain("UPDATE events SET target=NULL, detail=NULL, ip=NULL, ua=NULL, country=NULL, redacted_at=?1 WHERE user_id=?2 OR subject_user_id=?2");
+    expect(english).toContain("and any course or other detail, of every entry by or about you");
     expect(english).toContain("they record a keyed one-way hash of it instead, never the email address or username itself");
     expect(english).toContain("we remove from the log every email address or username you typed");
     expect(english).not.toContain("also record the email address or username that was entered");

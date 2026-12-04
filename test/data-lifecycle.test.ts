@@ -36,7 +36,7 @@ describe("every user table is covered by export, delete and merge", () => {
   for (const t of userTables) {
     it(t, () => {
       if (!NOT_EXPORTED[t]) expect(src("functions/api/account/export.js"), `export misses ${t}`).toMatch(new RegExp(`FROM ${t}\\b`));
-      if (!NOT_DELETED[t]) expect(src("functions/api/account/delete.js"), `delete misses ${t}`).toMatch(new RegExp(`DELETE FROM ${t} WHERE user_id`));
+      if (!NOT_DELETED[t]) expect(src("functions/api/account/_erase.js"), `delete misses ${t}`).toMatch(new RegExp(`"${t}(:\\w+)?"|DELETE FROM ${t} WHERE`));
       if (!NOT_MERGED[t]) expect(src("functions/api/admin/_merge-account.js"), `merge misses ${t}`).toContain(`"${t}"`);
     });
   }
@@ -55,6 +55,11 @@ function makeEnv() {
         async all() { return { results: sql.prepare(q).all(...args) }; },
       };
       return st;
+    },
+    async batch(list: any[]) {
+      sql.exec("BEGIN");
+      try { const out = []; for (const s of list) out.push(await s.run()); sql.exec("COMMIT"); return out; }
+      catch (e) { sql.exec("ROLLBACK"); throw e; }
     },
   };
   const now = Date.now();
