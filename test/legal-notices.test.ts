@@ -17,7 +17,7 @@ const english = main.slice(0, paStart).replace(/<div class="callout" lang="pa"[\
 const aiPolicy = readFileSync("web/src/pages/ai-policy.astro", "utf8");
 const legalAstro = readFileSync("web/src/pages/legal.astro", "utf8");
 
-const OPERATOR_EN = "Since 6 September 2026, Selfless Services Ltd has been the operator and data controller.";
+const OPERATOR_EN = "Selfless Services Ltd is the operator and data controller of sikhiuni.com since 6 September 2026.";
 const OPERATOR_PA = "6 ਸਤੰਬਰ 2026 ਤੋਂ, Selfless Services Ltd ਇਸ ਸੇਵਾ ਨੂੰ ਚਲਾਉਣ ਵਾਲੀ ਅਤੇ ਡਾਟਾ ਕੰਟਰੋਲਰ ਹੈ।";
 const AGE_EN = "You must be 16 or over to have an account, or 18 or over if you live in India, Kenya or the United Arab Emirates. Anyone can read the public pages without one.";
 const AGE_PA = "ਖਾਤਾ ਰੱਖਣ ਲਈ ਤੁਹਾਡੀ ਉਮਰ 16 ਸਾਲ ਜਾਂ ਵੱਧ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ, ਜਾਂ ਜੇ ਤੁਸੀਂ ਭਾਰਤ, ਕੀਨੀਆ ਜਾਂ ਸੰਯੁਕਤ ਅਰਬ ਅਮੀਰਾਤ ਵਿੱਚ ਰਹਿੰਦੇ ਹੋ ਤਾਂ 18 ਸਾਲ ਜਾਂ ਵੱਧ। ਜਨਤਕ ਸਫ਼ੇ ਕੋਈ ਵੀ ਬਿਨਾਂ ਖਾਤੇ ਦੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ।";
@@ -134,10 +134,17 @@ describe("English copy rules (UK English, plain punctuation, no compliance claim
   it("no longer describes the retired magic-link sign-in", () => {
     expect(legal).not.toMatch(/magic/i);
   });
+  it("states current practice only, with no change history (owner, 4 December 2026)", () => {
+    for (const text of [english, aiBody]) {
+      expect(text).not.toMatch(/Change of operator|has been the operator|before this change|as this page said at the time|Since 4 December 2026|We have not sent|not yet appointed|has always wanted|never restricted|still known as|took over this role/);
+    }
+    expect(panjabi).not.toContain('id="pa-change-of-operator"');
+    expect(english).not.toMatch(/\bsalted\b|\bkeyed one-way\b|IPv6/);
+  });
 });
 
 describe("facts in the notice match the code", () => {
-  it("the activity timer: at most 120 seconds a beat, a real switch and a delete button, as the notice says", () => {
+  it("the activity timer: at most 120 seconds a beat in code, a real switch and a delete button, as the notice says", () => {
     const heartbeat = readFileSync("functions/api/activity/heartbeat.js", "utf8");
     expect(heartbeat).toContain("const MAX_SECONDS_PER_REQUEST = 120;");
     expect(heartbeat).toContain("activityTimerOn(env, user.id)");
@@ -147,7 +154,7 @@ describe("facts in the notice match the code", () => {
     expect(prefs).toContain("export const ACTIVITY_TIMER_EXISTING_ACCOUNT = true;");
     expect(english).toContain("New accounts start with the timer off");
     expect(english).not.toContain("The timer is on unless you switch it off");
-    expect(english).toContain("(at most 120 at a time)");
+    expect(english).toContain("it sends the number of active seconds to our server, which adds them to a single total for that day");
     expect(english).toContain("You can switch it off at any time under Activity timer on your Profile page");
     expect(english).toContain("a button to delete your stored activity history");
     expect(english).not.toContain("There is not yet a setting to switch it off");
@@ -167,7 +174,7 @@ describe("facts in the notice match the code", () => {
     expect(login).toMatch(/logEvent\(env, \{ id: u\.id, role: u\.role \}, "login", u\.id/);
     expect(readFileSync("functions/api/account/_erase.js", "utf8")).toContain("UPDATE events SET target=NULL, detail=NULL, ip=NULL, ua=NULL, country=NULL, redacted_at=?1 WHERE user_id=?2 OR subject_user_id=?2");
     expect(english).toContain("and any course or other detail, of every entry by or about you");
-    expect(english).toContain("they record a keyed one-way hash of it instead, never the email address or username itself");
+    expect(english).toContain("they record a one-way hash of it instead, never the email address or username itself");
     expect(english).toContain("we remove from the log every email address or username you typed");
     expect(english).not.toContain("also record the email address or username that was entered");
     expect(panjabi).toContain("ਈਮੇਲ ਪਤਾ ਜਾਂ ਯੂਜ਼ਰਨੇਮ ਆਪ ਕਦੇ ਨਹੀਂ");

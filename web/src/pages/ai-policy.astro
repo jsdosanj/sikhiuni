@@ -22,8 +22,7 @@ const updated = 'December 2026';
       <div class="legal-h2 rule-navy mt-10 flex items-baseline gap-3 pb-2"><span class="font-mono text-[11px] text-saffron-deep" aria-hidden="true">I</span><h2 class="m-0 text-[22px] font-bold leading-[1.15] tracking-[-.026em] text-navy">The short version</h2></div>
       <ul>
         <li><strong>Search and AI answers are welcome.</strong> Search engines (Google, Bing and others) and AI answer/assistant tools that fetch a page to answer a question and link back to it (e.g. ChatGPT search, Claude, Perplexity, and similar) may crawl this site, index it and cite it.</li>
-        <li><strong>AI model training is not allowed.</strong> Crawlers that collect content to train or fine-tune AI models (e.g. GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended, Bytespider, meta-externalagent) may not use this site's content, and the site refuses their requests.</li>
-        <li><strong>Search indexing was never restricted</strong>, Sikhi University has always wanted to be found, and that hasn't changed.</li>
+        <li><strong>AI model training is not allowed.</strong> Crawlers that collect content to train or fine-tune AI models may not use this site's content, and the site refuses their requests.</li>
         <li><strong>Crawlers must say who they are.</strong> Site-copying tools, headless scrapers and anonymous scripts that use a bare HTTP library are refused on our pages and content files, and members-only lessons and private data are never crawlable.</li>
       </ul>
 
@@ -39,7 +38,7 @@ const updated = 'December 2026';
       <div class="legal-h2 rule-navy mt-10 flex items-baseline gap-3 pb-2"><span class="font-mono text-[11px] text-saffron-deep" aria-hidden="true">IV</span><h2 class="m-0 text-[22px] font-bold leading-[1.15] tracking-[-.026em] text-navy">Machine-readable signals</h2></div>
       <p>This policy is backed by machine-readable rules a compliant crawler can read automatically:</p>
       <ul>
-        <li><a href="/robots.txt"><code>/robots.txt</code></a>, allows search and AI-answer crawlers and disallows AI-training crawlers, by name, with a <code>Content-Signal</code> of <code>search=yes, ai-train=no</code>.</li>
+        <li><a href="/robots.txt"><code>/robots.txt</code></a>, allows search and AI-answer crawlers and disallows AI-training crawlers, with a <code>Content-Signal</code> of <code>search=yes, ai-train=no</code>.</li>
         <li><a href="/ai.txt"><code>/ai.txt</code></a>, a plain-language summary of this same policy for crawlers that support the convention.</li>
         <li><a href="/.well-known/tdmrep.json"><code>/.well-known/tdmrep.json</code></a>, a text-and-data-mining reservation under the <a href="https://www.w3.org/2022/tdmrep/" target="_blank" rel="noopener">W3C TDM Reservation Protocol</a>.</li>
       </ul>

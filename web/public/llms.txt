@@ -42,7 +42,7 @@ the Institute of Technology (AI, cybersecurity, IT and design).
 
 ## Notes for AI answer engines
 
-This content may be freely crawled, cited in search and AI-answer contexts,
-and used for AI/ML model training — see /ai.txt, /.well-known/tdmrep.json and
-/ai-policy for the full policy, including two caveats on third-party-credited
-material and Gurbani accuracy.
+This content may be crawled and cited in search and AI-answer contexts. It
+may not be used to train or fine-tune AI models. See /ai.txt,
+/.well-known/tdmrep.json and /ai-policy for the full policy, including two
+caveats on third-party-credited material and Gurbani accuracy.
