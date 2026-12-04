@@ -19,6 +19,7 @@ export const MODERATION_KINDS = {
   course: "a course you sent for review",
   peer_review: "a peer review you wrote",
   group_post: "a post you wrote on a group board",
+  profile: "part of your profile",
 };
 export const GROUNDS = ["terms", "illegal"];
 export const DEFAULT_REASON = "It was reviewed by a moderator and found to break the acceptable use rules in our Terms of Service.";
@@ -49,6 +50,15 @@ const KIND_TEXT = {
     title: "We hid a post you wrote on a group board",
     subject: "A post you wrote on Sikhi University was hidden",
   },
+  // An administrator cleared a profile picture, bio or display name (admin/users.js
+  // clear_profile, December 2026). `detail` names what was cleared.
+  profile: {
+    opening: "We have cleared part of your profile on Sikhi University and put a neutral default in its place. Other people can no longer see what was there.",
+    decider: "This decision was made by a person (one of our administrators). It was not made by an automated system.",
+    after: "You can change your profile again, within our Terms of Service.",
+    title: "We cleared part of your profile",
+    subject: "Part of your Sikhi University profile was cleared",
+  },
 };
 
 /**
@@ -74,7 +84,7 @@ export function cleanReason(raw, kind) {
 }
 
 /** The notice text. Pure, so it can be tested and quoted in the legal page. */
-export function statementOfReasons({ kind, ground, reason, decidedAt, reference }) {
+export function statementOfReasons({ kind, ground, reason, decidedAt, reference, detail = null }) {
   const what = MODERATION_KINDS[kind] || "something you posted";
   const k = KIND_TEXT[kind] || {};
   const basis = ground === "illegal"
@@ -84,6 +94,7 @@ export function statementOfReasons({ kind, ground, reason, decidedAt, reference 
     k.opening || `We have removed ${what} on Sikhi University.`,
     "",
     `When: ${new Date(decidedAt).toUTCString()}`,
+    ...(detail ? [`What changed: ${detail}`] : []),
     `Reason given: ${reason}`,
     basis,
     k.decider || "This decision was made by a person (a teacher of the course or one of our administrators). It was not made by an automated system.",
@@ -99,7 +110,7 @@ export function statementOfReasons({ kind, ground, reason, decidedAt, reference 
  * Record a removal and tell the affected person. Never throws: a failure to notify
  * is logged and must not undo the moderation action itself.
  */
-export async function recordRemoval(env, { userId, kind, target = null, courseId = null, ground = "terms", reason, actor }) {
+export async function recordRemoval(env, { userId, kind, target = null, courseId = null, ground = "terms", reason, actor, detail = null }) {
   if (!userId || (actor && actor.id === userId)) return null; // nobody to tell, or removing your own post
   try {
     await ensureModeration(env);
@@ -109,10 +120,10 @@ export async function recordRemoval(env, { userId, kind, target = null, courseId
     const why = cleanReason(reason, kind);
     await env.DB.prepare("INSERT INTO moderation_decisions (id, user_id, kind, target, course_id, ground, reason, decided_by, decided_at) VALUES (?,?,?,?,?,?,?,?,?)")
       .bind(id, userId, kind, target, courseId, g, why, actor ? actor.id : null, now).run();
-    const text = statementOfReasons({ kind, ground: g, reason: why, decidedAt: now, reference: id });
+    const text = statementOfReasons({ kind, ground: g, reason: why, decidedAt: now, reference: id, detail });
     await ensureNotifications(env);
     await env.DB.prepare("INSERT OR IGNORE INTO notifications (id, user_id, kind, course_id, title, body, url, dedupe, created_at) VALUES (?,?,?,?,?,?,?,?,?)")
-      .bind(newId(), userId, "moderation", courseId, (KIND_TEXT[kind] && KIND_TEXT[kind].title) || `We removed ${MODERATION_KINDS[kind] || "something you posted"}`, `Reason: ${why}`.slice(0, 500), "/legal#moderation", `moderation:${id}`, now).run();
+      .bind(newId(), userId, "moderation", courseId, (KIND_TEXT[kind] && KIND_TEXT[kind].title) || `We removed ${MODERATION_KINDS[kind] || "something you posted"}`, `${detail ? `What changed: ${detail} ` : ""}Reason: ${why}`.slice(0, 500), "/legal#moderation", `moderation:${id}`, now).run();
     const u = await env.DB.prepare("SELECT email FROM users WHERE id=?").bind(userId).first();
     // Sikhi Studio service accounts (organisations) have a placeholder .invalid
     // address: nothing to send to, and sending would only bounce.

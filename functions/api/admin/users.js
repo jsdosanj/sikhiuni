@@ -1,6 +1,15 @@
 import { json, requireMfa, logEvent, parseBody } from "../_lib.js";
 import { revokeTrustedDevices } from "../auth/_trusted-device.js";
 import { mergeAccount } from "./_merge-account.js";
+import { recordRemoval, requireGround, GROUND_REQUIRED } from "../_moderation.js";
+
+// Clearing part of a profile (UK Online Safety Act risk assessment, 4 December 2026).
+// Sikhi University profiles have a display name (every account) and, for teachers, a
+// bio and a profile picture on the public teacher profile. There is no banner.
+export const CLEARABLE = { name: "display name", bio: "bio", photo: "profile picture" };
+export const PLACEHOLDER_NAME = "Sikhi University member";
+export const PLACEHOLDER_TEACHER_NAME = "Sikhi University teacher";
+const listJoin = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
 
 // GET /api/admin/users -> list all users with roles (admin only)
 export async function onRequestGet({ request, env }) {
@@ -19,6 +28,11 @@ export async function onRequestGet({ request, env }) {
 // than one address.
 // POST /api/admin/users { id, action: 'mfa_reset' } -> clear a user's MFA enrollment
 // (break-glass for a teacher locked out of their authenticator). Logged.
+// POST /api/admin/users { action: 'clear_profile', id, fields: ['name'|'bio'|'photo', ...], ground, reason? }
+// -> replace a display name with a neutral placeholder, and/or clear a teacher's bio or
+// profile picture. Recorded in the audit log (which fields, never the cleared text) and
+// the person is sent a statement of reasons (_moderation.js, kind "profile"). The public
+// copy of the picture is deleted; the private original upload stays, as the record.
 // POST /api/admin/users { action: 'merge', sourceId, targetId } -> fold a duplicate
 // account into the one that survives. `source` is deleted; `target` keeps its own
 // email, role and credentials. See _merge-account.js for exactly what moves.
@@ -46,6 +60,40 @@ export async function onRequestPost({ request, env }) {
       `${source.email} (${source.id}) -> ${target.email}; moved ${moved}, dropped ${dropped}` +
       (Object.keys(skipped).length ? `, skipped ${JSON.stringify(skipped)}` : ""));
     return json({ ok: true, moved, dropped, skipped });
+  }
+
+  if (body.action === "clear_profile") {
+    const id = String(body.id || "");
+    const target = id ? await env.DB.prepare("SELECT id, role FROM users WHERE id=?").bind(id).first() : null;
+    if (!target) return json({ error: "not found" }, 404);
+    const fields = [...new Set(Array.isArray(body.fields) ? body.fields : [])];
+    if (!fields.length || fields.some((f) => typeof f !== "string" || !Object.hasOwn(CLEARABLE, f))) {
+      return json({ error: "Choose what to clear: name, bio or photo. Sikhi University profiles have no banner." }, 400);
+    }
+    const ground = requireGround(body.ground);
+    if (!ground) return json({ error: GROUND_REQUIRED }, 400);
+    const now = Date.now();
+    const tp = await env.DB.prepare("SELECT user_id, photo_key, bio FROM teacher_profiles WHERE user_id=?").bind(id).first().catch(() => null);
+    const done = [];
+    if (fields.includes("name")) {
+      await env.DB.prepare("UPDATE users SET name=? WHERE id=?").bind(PLACEHOLDER_NAME, id).run();
+      if (tp) await env.DB.prepare("UPDATE teacher_profiles SET display_name=?, updated_at=? WHERE user_id=?").bind(PLACEHOLDER_TEACHER_NAME, now, id).run();
+      done.push(CLEARABLE.name);
+    }
+    if (fields.includes("bio") && tp && tp.bio) {
+      await env.DB.prepare("UPDATE teacher_profiles SET bio=NULL, updated_at=? WHERE user_id=?").bind(now, id).run();
+      done.push(CLEARABLE.bio);
+    }
+    if (fields.includes("photo") && tp && tp.photo_key) {
+      await env.DB.prepare("UPDATE teacher_profiles SET photo_key=NULL, updated_at=? WHERE user_id=?").bind(now, id).run();
+      if (env.MEDIA && /^media\/teachers\//.test(tp.photo_key)) await env.MEDIA.delete(tp.photo_key).catch(() => {});
+      done.push(CLEARABLE.photo);
+    }
+    if (!done.length) return json({ error: "There was nothing to clear: this account has no bio or profile picture." }, 400);
+    await logEvent(env, user, "profile_cleared", id, `fields=${done.join(",")}; ground=${ground}`, { subject: id, targetType: "user" });
+    const reference = await recordRemoval(env, { userId: id, kind: "profile", target: done.join(","), ground, reason: body.reason, actor: user,
+      detail: `your ${listJoin(done)} (replaced with a neutral default).` });
+    return json({ ok: true, cleared: done, reference });
   }
 
   if (body.action === "mfa_reset") {

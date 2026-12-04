@@ -39,6 +39,7 @@ import Base from '../layouts/Base.astro';
   <script>
     import { iconSvg } from '../lib/icons';
     import { PROF_BIOS } from '../lib/prof-bios';
+    import { askModerationReason } from '../lib/moderation-reason';
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const slugToTitle = (id) => String(id || '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
     const ctitle = (id, courses) => { const c = (courses || []).find((x) => x.id === id); return c ? c.title : slugToTitle(id); };
@@ -426,14 +427,26 @@ import Base from '../layouts/Base.astro';
           const renderList = (items) => items.map((u2) => {
             const passed2 = userPassed[u2.id] || 0; const enrolled = userCourses[u2.id] || 0;
             return `<tr class="border-t border-line align-middle" data-id="${esc(u2.id)}">
-              <td class="py-2"><div class="font-semibold">${esc(u2.name || '-')}</div><div class="font-sans text-xs text-muted">${esc(u2.email)} · <button class="underline" data-user-audit="${esc(u2.id)}">Activity</button></div></td>
+              <td class="py-2"><div class="font-semibold">${esc(u2.name || '-')}</div><div class="font-sans text-xs text-muted">${esc(u2.email)} · <button class="underline" data-user-audit="${esc(u2.id)}">Activity</button> · <button class="underline" data-clear-profile="${esc(u2.id)}">Clear profile</button></div></td>
               <td>${badge(u2.role)}</td>
               <td class="whitespace-nowrap text-muted font-sans text-xs">${fmt(u2.created_at)}</td>
               <td class="font-sans text-xs">${enrolled ? `${passed2}/${enrolled} passed` : '-'}</td>
               <td>${u2.role === 'admin' ? '<span class="text-muted">-</span>' : `<button class="rounded-lg border border-line px-2 py-1 font-sans text-xs ${u2.role === 'learner' ? 'opacity-40' : 'hover:border-saffron'}" data-set="learner" ${u2.role === 'learner' ? 'disabled' : ''}>Learner</button> <button class="rounded-lg border border-line px-2 py-1 font-sans text-xs ${u2.role === 'teacher' ? 'opacity-40' : 'hover:border-saffron'}" data-set="teacher" ${u2.role === 'teacher' ? 'disabled' : ''}>Teacher</button>`}</td>
             </tr>`;
           }).join('');
-          const wireAudit = () => panel.querySelectorAll('[data-user-audit]').forEach((b) => b.addEventListener('click', () => { window.__auditSubject = b.dataset.userAudit; cur = 'audit'; draw(); }));
+          const wireAudit = () => {
+            panel.querySelectorAll('[data-user-audit]').forEach((b) => b.addEventListener('click', () => { window.__auditSubject = b.dataset.userAudit; cur = 'audit'; draw(); }));
+            // Clear a display name, bio or profile picture (functions/api/admin/users.js clear_profile).
+            // The person is sent a statement of reasons; the audit log records which fields.
+            panel.querySelectorAll('[data-clear-profile]').forEach((b) => b.addEventListener('click', async () => {
+              const why = await askModerationReason({ title: 'Clear part of this profile', confirmLabel: 'Clear', notePrompt: 'Note to the person (optional)', choicesLegend: 'What to clear',
+                choices: [{ value: 'name', label: 'Display name (replaced with a neutral placeholder)' }, { value: 'bio', label: 'Bio (teacher profile)' }, { value: 'photo', label: 'Profile picture (teacher profile)' }] });
+              if (!why) return;
+              const { ok, d } = await api('/api/admin/users', { method: 'POST', body: JSON.stringify({ action: 'clear_profile', id: b.dataset.clearProfile, fields: why.choices, ground: why.ground, reason: why.reason }) });
+              window.suToast(ok ? 'Cleared: ' + (d.cleared || []).join(', ') + '. The person has been told why.' : (d.error || 'Could not clear.'), ok ? undefined : 'error');
+              if (ok) draw();
+            }));
+          };
           const wireRoleButtons = () => panel.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { const row = b.closest('[data-id]'); api('/api/admin/users', { method: 'POST', body: JSON.stringify({ id: row.dataset.id, role: b.dataset.set }) }).then(({ ok }) => { if (ok) draw(); }); }));
           const mergeOpts = list.map((u2) => `<option value="${esc(u2.id)}">${esc(u2.email)}${u2.name ? ' — ' + esc(u2.name) : ''}</option>`).join('');
           panel.innerHTML = `
