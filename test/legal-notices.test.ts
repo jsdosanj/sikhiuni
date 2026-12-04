@@ -17,7 +17,7 @@ const english = main.slice(0, paStart).replace(/<div class="callout" lang="pa"[\
 const aiPolicy = readFileSync("web/src/pages/ai-policy.astro", "utf8");
 const legalAstro = readFileSync("web/src/pages/legal.astro", "utf8");
 
-const OPERATOR_EN = "Selfless Services Ltd is the operator and data controller of sikhiuni.com since 6 September 2026.";
+const OPERATOR_EN = "Selfless Services Ltd has been the operator and data controller of sikhiuni.com since 6 September 2026.";
 const OPERATOR_PA = "6 ਸਤੰਬਰ 2026 ਤੋਂ, Selfless Services Ltd ਇਸ ਸੇਵਾ ਨੂੰ ਚਲਾਉਣ ਵਾਲੀ ਅਤੇ ਡਾਟਾ ਕੰਟਰੋਲਰ ਹੈ।";
 const AGE_EN = "You must be 16 or over to have an account, or 18 or over if you live in India, Kenya or the United Arab Emirates. Anyone can read the public pages without one.";
 const AGE_PA = "ਖਾਤਾ ਰੱਖਣ ਲਈ ਤੁਹਾਡੀ ਉਮਰ 16 ਸਾਲ ਜਾਂ ਵੱਧ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ, ਜਾਂ ਜੇ ਤੁਸੀਂ ਭਾਰਤ, ਕੀਨੀਆ ਜਾਂ ਸੰਯੁਕਤ ਅਰਬ ਅਮੀਰਾਤ ਵਿੱਚ ਰਹਿੰਦੇ ਹੋ ਤਾਂ 18 ਸਾਲ ਜਾਂ ਵੱਧ। ਜਨਤਕ ਸਫ਼ੇ ਕੋਈ ਵੀ ਬਿਨਾਂ ਖਾਤੇ ਦੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ।";

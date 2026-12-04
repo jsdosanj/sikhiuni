@@ -13,7 +13,7 @@ describe("legal page (site/legal.html, the source /legal is built from)", () => 
     expect(legal).not.toMatch(/\b14\b/);
   });
   it("names Selfless Services Ltd as operator and controller since 6 September 2026, the same date as sikhi.io (owner decision, 4 December 2026)", () => {
-    expect(legal).toContain("Selfless Services Ltd is the operator and data controller of sikhiuni.com since 6 September 2026.");
+    expect(legal).toContain("Selfless Services Ltd has been the operator and data controller of sikhiuni.com since 6 September 2026.");
     expect(legal).not.toMatch(/(?:Since|From) 4 December 2026, Selfless/);
     expect(legal).not.toContain("4 ਦਸੰਬਰ 2026 ਤੋਂ");
     expect(legal).toContain("company number 17062047");
