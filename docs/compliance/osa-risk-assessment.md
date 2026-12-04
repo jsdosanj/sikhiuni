@@ -129,6 +129,21 @@ admitting under-16s, or adding livestreaming or public learner profiles).
 - Published **moderation, appeals and complaints** sections in the legal page, in
   English and Panjabi.
 
+### 4.3a Measures taken on 4 December 2026
+
+- **Report buttons** on group board posts, peer reviews a learner receives, direct
+  messages and public teacher profiles, with seven reason categories (illegal content,
+  harassment or bullying, hate, sexual content or grooming concern, spam, self-harm,
+  other). They file into the existing report queue (admin Feedback tab and the
+  akaal@sikhi.io inbox; message reports stay in the message report queue). Reporter
+  identity is visible to moderators only. Code: `functions/api/report.js`.
+- **Clear profile**: administrators can clear a display name (neutral placeholder), bio
+  or profile picture, audited, with a statement of reasons (`functions/api/admin/users.js`).
+- **Name and bio filter**: slurs, sexual content, phone numbers, contact requests for
+  other apps and (in names) links are refused when a name or bio is set or changed
+  (`functions/api/_profile-filter.js`). Caste terms await the owner's reviewed list.
+- Block and mute for direct messages were already in place (checked).
+
 ### 4.4 Further measures proposed (owner to decide)
 
 1. Record "under 18" at the age step (only the fact, not the date of birth) so that
