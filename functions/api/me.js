@@ -1,5 +1,6 @@
 import { json, getUser, logEvent, isCourseTeacher, readCookie, sessionCookie } from "./_lib.js";
 import { cleanName, cleanCountry, cleanLanguages } from "./_profile-options.js";
+import { checkScreenName } from "./_profile-filter.js";
 import { activityTimerOn } from "./activity/_prefs.js";
 
 // ── Sliding session renewal (2026-09-06) ────────────────────────────────────
@@ -89,6 +90,12 @@ export async function onRequestPost({ request, env }) {
   let b; try { b = await request.json(); } catch (e) { return json({ error: "bad request" }, 400); }
 
   const name = cleanName(b.name);
+  // Screen name filter (_profile-filter.js). Only a change is checked, so an account
+  // whose name predates the filter can still save its other fields.
+  if (name !== user.name) {
+    const bad = checkScreenName(name);
+    if (bad) return json({ error: bad.message, field: "name", code: bad.code }, 400);
+  }
   const country = cleanCountry(b.country);
   const languages = cleanLanguages(b.languages);
   const hasOptinField = Object.prototype.hasOwnProperty.call(b, "marketingOptin");

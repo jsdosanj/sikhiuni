@@ -1,6 +1,7 @@
 import { json, requireRole, logEvent, parseBody } from "../_lib.js";
 import { cleanBio, cleanCredentials, cleanAreas, cleanLanguages, cleanLinks, AREAS, LANGUAGES } from "../_profile-options.js";
 import { uniqueSlug } from "./_shared.js";
+import { checkScreenName, checkBio } from "../_profile-filter.js";
 
 async function ensure(env) {
   await env.DB.prepare(
@@ -57,6 +58,17 @@ export async function onRequestPost({ request, env }) {
   const now = Date.now();
 
   const existing = await env.DB.prepare("SELECT slug, is_public, publish_requested_at FROM teacher_profiles WHERE user_id=?").bind(user.id).first();
+  // Screen name and bio filter (_profile-filter.js). Only a changed field is checked,
+  // so a profile that predates the filter can still be edited.
+  const before = existing ? await env.DB.prepare("SELECT display_name, bio FROM teacher_profiles WHERE user_id=?").bind(user.id).first() : null;
+  if (!before || displayName !== before.display_name) {
+    const bad = checkScreenName(displayName);
+    if (bad) return json({ error: bad.message, field: "displayName", code: bad.code }, 400);
+  }
+  if (!before || bio !== before.bio) {
+    const bad = checkBio(bio);
+    if (bad) return json({ error: bad.message, field: "bio", code: bad.code }, 400);
+  }
 
   // MFA is optional for every role (owner decision 2026-11-11): asking to publish
   // a profile no longer requires an enrolled authenticator. Still recommended;

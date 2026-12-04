@@ -117,7 +117,9 @@ const links = [['path','My path','/dashboard'],['studio','Study studio','/dashbo
 
     const fmtRel = (ts) => { if (!ts) return '-'; const s = (Date.now() - ts) / 1000; if (s < 86400) return 'today'; const d = Math.floor(s / 86400); if (d < 7) return d + 'd ago'; if (d < 30) return Math.floor(d / 7) + 'w ago'; return Math.floor(d / 30) + 'mo ago'; };
     const grade = (s) => s >= 90 ? 'A' : s >= 80 ? 'B' : s >= 70 ? 'C' : s >= 60 ? 'D' : 'F';
-    const api = (p, o) => fetch(p, { credentials: 'same-origin', headers: o ? { 'content-type': 'application/json' } : undefined, ...(o || {}) }).then((r) => (r.ok ? r.json() : { user: null, error: true })).catch(() => ({ user: null, error: true }));
+    // A refused request keeps the server's own message (message), e.g. the screen name
+    // and bio filter (functions/api/_profile-filter.js), so the page can show it.
+    const api = (p, o) => fetch(p, { credentials: 'same-origin', headers: o ? { 'content-type': 'application/json' } : undefined, ...(o || {}) }).then((r) => (r.ok ? r.json() : r.json().then((d) => ({ user: null, error: true, message: d && typeof d.error === 'string' ? d.error : '' })).catch(() => ({ user: null, error: true })))).catch(() => ({ user: null, error: true }));
     // Profile allowlists, keep in sync with functions/api/_profile-options.js.
     const COUNTRIES = ['Afghanistan','Albania','Algeria','Argentina','Armenia','Australia','Austria','Azerbaijan','Bahrain','Bangladesh','Belgium','Bhutan','Bolivia','Bosnia and Herzegovina','Brazil','Brunei','Bulgaria','Cambodia','Cameroon','Canada','Chile','China','Colombia','Croatia','Cyprus','Czechia','Denmark','Ecuador','Egypt','Estonia','Ethiopia','Fiji','Finland','France','Georgia','Germany','Ghana','Greece','Guatemala','Hong Kong','Hungary','Iceland','India','Indonesia','Iran','Iraq','Ireland','Israel','Italy','Jamaica','Japan','Jordan','Kazakhstan','Kenya','Kuwait','Kyrgyzstan','Laos','Latvia','Lebanon','Libya','Lithuania','Luxembourg','Malaysia','Maldives','Malta','Mauritius','Mexico','Moldova','Mongolia','Morocco','Myanmar','Nepal','Netherlands','New Zealand','Nigeria','North Macedonia','Norway','Oman','Pakistan','Panama','Paraguay','Peru','Philippines','Poland','Portugal','Qatar','Romania','Russia','Rwanda','Saudi Arabia','Serbia','Singapore','Slovakia','Slovenia','South Africa','South Korea','Spain','Sri Lanka','Sweden','Switzerland','Syria','Taiwan','Tanzania','Thailand','Tunisia','Turkey','Turkmenistan','Uganda','Ukraine','United Arab Emirates','United Kingdom','United States','Uruguay','Uzbekistan','Venezuela','Vietnam','Yemen','Zambia','Zimbabwe','Other'];
     const LANGUAGES = ['Punjabi','English','Hindi','Urdu','Gurmukhi','Shahmukhi','Bengali','Tamil','Telugu','Marathi','Gujarati','Kannada','Malayalam','Sindhi','Pashto','Farsi','Arabic','Spanish','French','German','Portuguese','Italian','Dutch','Russian','Mandarin','Cantonese','Japanese','Korean','Thai','Vietnamese','Indonesian','Malay','Swahili','Turkish','Other'];
@@ -406,7 +408,7 @@ const links = [['path','My path','/dashboard'],['studio','Study studio','/dashbo
               const p = get('profile', {}); p.name = res.user.name || ''; set('profile', p); // keep cert.astro in sync
               if (msg) msg.innerHTML = '<div class="rounded-xl border-l-4 border-ok bg-surface p-3 font-sans text-sm"><strong>Saved.</strong> Your profile is up to date.</div>';
             } else if (msg) {
-              msg.innerHTML = '<div class="rounded-xl border-l-4 border-saffron bg-surface p-3 font-sans text-sm">Could not save your profile. Please try again.</div>';
+              msg.innerHTML = `<div class="rounded-xl border-l-4 border-saffron bg-surface p-3 font-sans text-sm">${res && res.message ? esc(res.message) : 'Could not save your profile. Please try again.'}</div>`;
             }
           });
         });
@@ -454,14 +456,14 @@ const links = [['path','My path','/dashboard'],['studio','Study studio','/dashbo
           });
           document.getElementById('tp-save').addEventListener('click', () => {
             api('/api/teacher/profile', { method: 'POST', body: JSON.stringify(collect()) }).then((r) => {
-              document.getElementById('tp-msg').innerHTML = r && r.profile ? '<div class="rounded-xl border-l-4 border-ok bg-surface p-3 font-sans text-sm mt-2">Saved.</div>' : '<div class="rounded-xl border-l-4 border-saffron bg-surface p-3 font-sans text-sm mt-2">Could not save.</div>';
+              document.getElementById('tp-msg').innerHTML = r && r.profile ? '<div class="rounded-xl border-l-4 border-ok bg-surface p-3 font-sans text-sm mt-2">Saved.</div>' : '<div class="rounded-xl border-l-4 border-saffron bg-surface p-3 font-sans text-sm mt-2">' + (r && r.message ? esc(r.message) : 'Could not save.') + '</div>';
             });
           });
           document.getElementById('tp-publish').addEventListener('click', () => {
             api('/api/teacher/profile', { method: 'POST', body: JSON.stringify({ ...collect(), requestPublish: true }) }).then((r) => {
               const msg = document.getElementById('tp-msg');
               if (r && r.profile) { msg.innerHTML = '<div class="rounded-xl border-l-4 border-ok bg-surface p-3 font-sans text-sm mt-2">Publish requested, an admin will review it.</div>'; loadTeacherProfile(); }
-              else msg.innerHTML = '<div class="rounded-xl border-l-4 border-saffron bg-surface p-3 font-sans text-sm mt-2">Could not submit.</div>';
+              else msg.innerHTML = '<div class="rounded-xl border-l-4 border-saffron bg-surface p-3 font-sans text-sm mt-2">' + (r && r.message ? esc(r.message) : 'Could not submit.') + '</div>';
             });
           });
           const photoInput = document.getElementById('tp-photo');
