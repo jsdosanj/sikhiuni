@@ -1,4 +1,52 @@
 import { json, parseBody } from "./_lib.js";
+import { rateLimitClient } from "./_rate-limit.js";
+
+// Daily budget for paid Workers AI translation (cost-abuse audit 2026-12-04,
+// row S1 and C12). Counted in units of one text sent to the model, in D1
+// (migrations/0042_translate_budget.sql), taken BEFORE the model runs:
+//   TRANSLATE_DAILY_BUDGET           site total a day      (default 20000)
+//   TRANSLATE_DAILY_BUDGET_PER_IP    per IPv4 or IPv6 /64  (default 1500)
+//   TRANSLATE_DISABLED=1             kill switch
+// When the budget is spent, the meter cannot be written, or the switch is on,
+// uncached texts come back in English (the page simply stays in English) and
+// cached translations are still served. At about $0.0001 a text, the default
+// total caps the model at roughly $2 a day.
+const DEFAULT_DAILY = 20000;
+const DEFAULT_PER_IP = 1500;
+
+function intVar(v, fallback) {
+  const n = Number(v);
+  return v !== undefined && v !== "" && Number.isInteger(n) && n >= 0 ? n : fallback;
+}
+
+/** Adds `units` to today's meter while it stays within `limit`. True when it did. */
+async function bump(db, day, meter, units, limit) {
+  if (units > limit) return false;
+  const r = await db.prepare(
+    "INSERT INTO cost_meter (day, meter, n) VALUES (?1, ?2, ?3) " +
+    "ON CONFLICT(day, meter) DO UPDATE SET n = n + excluded.n WHERE n + excluded.n <= ?4",
+  ).bind(day, meter, units, limit).run();
+  return (r && r.meta && r.meta.changes) === 1;
+}
+
+/** Takes `units` from today's budget, per client and in total. Never throws;
+ *  false means "do not call the model". */
+export async function takeTranslateBudget(env, ip, units, now = Date.now()) {
+  if (units <= 0) return true;
+  if (String(env.TRANSLATE_DISABLED || "") === "1" || !env.DB) return false;
+  const day = new Date(now).toISOString().slice(0, 10);
+  const subject = "translate|" + (await sha(day + ":" + rateLimitClient(ip))).slice(0, 32);
+  try {
+    if (!(await bump(env.DB, day, subject, units, intVar(env.TRANSLATE_DAILY_BUDGET_PER_IP, DEFAULT_PER_IP)))) return false;
+    if (!(await bump(env.DB, day, "translate", units, intVar(env.TRANSLATE_DAILY_BUDGET, DEFAULT_DAILY)))) {
+      await env.DB.prepare("UPDATE cost_meter SET n = n - ?3 WHERE day = ?1 AND meter = ?2 AND n >= ?3").bind(day, subject, units).run().catch(() => {});
+      return false;
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 
 // Default engine: Meta m2m100 (covers all our languages).
 const M2M_NAMES = {
@@ -78,7 +126,9 @@ export async function onRequestPost({ request, env }) {
 
   const MAX_TEXT_LEN = 500;
 
-  const translations = await Promise.all(texts.map(async (raw) => {
+  // First pass: cache only. Anything not cached needs the model.
+  const pending = [];
+  const translations = await Promise.all(texts.map(async (raw, i) => {
     const text = String(raw == null ? "" : raw);
     if (!text.trim()) return text;
     // Hardening: an over-long string skips translation entirely (cache + AI)
@@ -90,12 +140,22 @@ export async function onRequestPost({ request, env }) {
     if (env.TRANSLATIONS) {
       try { const hit = await env.TRANSLATIONS.get(key); if (hit != null) return hit; } catch (e) {}
     }
-    const out = await translateOne(env, lang, text);
-    if (env.TRANSLATIONS) {
-      try { await env.TRANSLATIONS.put(key, out, { expirationTtl: 60 * 60 * 24 * 180 }); } catch (e) {}
-    }
-    return out;
+    pending.push({ i, text, key });
+    return text;
   }));
 
-  return json({ translations });
+  // Second pass: the model, only within today's budget (taken in one step).
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const allowed = await takeTranslateBudget(env, ip, pending.length);
+  if (allowed) {
+    await Promise.all(pending.map(async ({ i, text, key }) => {
+      const out = await translateOne(env, lang, text);
+      translations[i] = out;
+      if (env.TRANSLATIONS && out !== text) {
+        try { await env.TRANSLATIONS.put(key, out, { expirationTtl: 60 * 60 * 24 * 180 }); } catch (e) {}
+      }
+    }));
+  }
+
+  return json(allowed ? { translations } : { translations, resting: true });
 }

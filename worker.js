@@ -422,6 +422,8 @@ async function pruneExpired(env) {
     ["rate_limits", "DELETE FROM rate_limits WHERE reset_at < ?1", nowSec],
     ["sessions", "DELETE FROM sessions WHERE expires_at < ?1", nowMs],
     ["magic_tokens", "DELETE FROM magic_tokens WHERE expires_at < ?1", nowMs],
+    // Translation budget meters (functions/api/translate.js): keep 7 days.
+    ["cost_meter", "DELETE FROM cost_meter WHERE day < ?1", new Date(nowMs - 7 * 86400000).toISOString().slice(0, 10)],
     // Sign-up, reset and age-step rows hold an email address; once expired they are
     // useless (every reader also checks expires_at), so they go. Bounded per run.
     ...expiredRowPurges(nowMs),

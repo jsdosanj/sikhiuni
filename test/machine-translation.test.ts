@@ -88,7 +88,9 @@ describe('machine-translation note', () => {
 describe('POST /api/translate', () => {
   it('returns Gurmukhi unchanged and never sends it to the model', async () => {
     const run = vi.fn(async (_model: string, input: { text: string }) => ({ translated_text: `ES:${input.text}` }));
-    const env = { AI: { run } };
+    // A daily budget meter that always has room (budget rules: translate-budget.test.ts).
+    const DB = { prepare: () => ({ bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) }) };
+    const env = { AI: { run }, DB };
     const request = new Request('https://sikhiuni.com/api/translate', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
