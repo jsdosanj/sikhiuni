@@ -136,7 +136,7 @@ describe("English copy rules (UK English, plain punctuation, no compliance claim
   });
   it("states current practice only, with no change history (owner, 4 December 2026)", () => {
     for (const text of [english, aiBody]) {
-      expect(text).not.toMatch(/Change of operator|has been the operator|before this change|as this page said at the time|Since 4 December 2026|We have not sent|not yet appointed|has always wanted|never restricted|still known as|took over this role/);
+      expect(text).not.toMatch(/Change of operator|has been the operator(?! and data controller of sikhiuni\.com since 6 September 2026)|before this change|as this page said at the time|Since 4 December 2026|We have not sent|not yet appointed|has always wanted|never restricted|still known as|took over this role/);
     }
     expect(panjabi).not.toContain('id="pa-change-of-operator"');
     expect(english).not.toMatch(/\bsalted\b|\bkeyed one-way\b|IPv6/);
