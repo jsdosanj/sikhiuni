@@ -12,9 +12,11 @@ describe("legal page (site/legal.html, the source /legal is built from)", () => 
     expect(legal).toContain("You must be 16 or over to have an account, or 18 or over if you live in India, Kenya or the United Arab Emirates. Anyone can read the public pages without one.");
     expect(legal).not.toMatch(/\b14\b/);
   });
-  it("names the operator as the individual, as sikhi.io does", () => {
-    expect(legal).toContain("Jasvant Dosanjh operates the service personally from Washington, United States, and is the data controller.");
-    expect(legal).not.toMatch(new RegExp(["Dosanjh", "Labs"].join(" ") + "|Selfless Services"));
+  it("names Selfless Services Ltd as operator and controller, as sikhi.io does (owner decision, 4 December 2026)", () => {
+    expect(legal).toContain("Since 4 December 2026, Selfless Services Ltd operates the service and is the data controller.");
+    expect(legal).toContain("company number 17062047");
+    expect(legal).not.toMatch(/Jasvant|Dosanjh operates|operates the service personally|Washington, United States/);
+    expect(legal).not.toMatch(new RegExp(["Dosanjh", "Labs"].join(" ")));
   });
   it("claims no designated copyright agent, shows no placeholder addresses, and keeps a contact route", () => {
     expect(legal).not.toMatch(/designated copyright agent/i);

@@ -35,7 +35,9 @@ describe("sendMarketingEmail", () => {
     expect(r).toEqual({ sent: true });
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toEqual(["yes@x.com"]);
-    expect(sent[0].text).toContain("Jasvant Dosanjh");
+    expect(sent[0].text).toContain("Selfless Services Ltd");
+    expect(sent[0].text).toContain("17062047");
+    expect(sent[0].text).not.toContain("Jasvant");
     expect(sent[0].text).toContain("PO Box 1, Example City");
   });
 

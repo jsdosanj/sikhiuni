@@ -237,7 +237,8 @@ describe("6. notice wording, footer, accessibility statement and font licences",
   });
   it("names the Grievance Officer (India) with every timeline, in both languages", () => {
     const go = english.slice(english.indexOf('id="grievance-officer"'), english.indexOf('id="disclaimer"'));
-    expect(go).toContain("Jasvant Dosanjh");
+    expect(go).toContain("the Grievance Officer of Selfless Services Ltd");
+    expect(go).not.toContain("Jasvant");
     for (const t of ["within 24 hours", "within 7 days", "within 36 hours", "within 2 hours", "within 3 hours", "at most once every 90 days"]) expect(go).toContain(t);
     const pgo = panjabi.slice(panjabi.indexOf('id="pa-grievance-officer"'));
     for (const t of ["24 ਘੰਟਿਆਂ", "7 ਦਿਨਾਂ", "36 ਘੰਟਿਆਂ", "2 ਘੰਟਿਆਂ", "3 ਘੰਟਿਆਂ", "90 ਦਿਨਾਂ"]) expect(pgo).toContain(t);

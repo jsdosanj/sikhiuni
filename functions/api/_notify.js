@@ -116,7 +116,7 @@ export async function sendMarketingEmail(env, userId, subject, text) {
     return { sent: false, reason: "no_unsubscribe" };
   }
   const footer = `\n\nYou are getting this because you asked for news from Sikhi University. Unsubscribe with one click, no sign-in needed: ${unsub}\n` +
-    `Sikhi University is run by Jasvant Dosanjh · ${address}`;
+    `Sikhi University is run by Selfless Services Ltd, a private limited company registered in England and Wales (company number 17062047), registered office Piccadilly Business Centre, Blackett Street, Manchester, M12 6AE, United Kingdom · ${address}`;
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",

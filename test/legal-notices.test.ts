@@ -17,8 +17,8 @@ const english = main.slice(0, paStart).replace(/<div class="callout" lang="pa"[\
 const aiPolicy = readFileSync("web/src/pages/ai-policy.astro", "utf8");
 const legalAstro = readFileSync("web/src/pages/legal.astro", "utf8");
 
-const OPERATOR_EN = "Since 1 December 2026, Jasvant Dosanjh operates the service personally from Washington, United States, and is the data controller.";
-const OPERATOR_PA = "1 ਦਸੰਬਰ 2026 ਤੋਂ, ਜਸਵੰਤ ਦੋਸਾਂਝ ਵਾਸ਼ਿੰਗਟਨ, ਸੰਯੁਕਤ ਰਾਜ ਅਮਰੀਕਾ ਤੋਂ ਨਿੱਜੀ ਤੌਰ ’ਤੇ ਇਹ ਸੇਵਾ ਚਲਾਉਂਦੇ ਹਨ ਅਤੇ ਡਾਟਾ ਕੰਟਰੋਲਰ ਹਨ।";
+const OPERATOR_EN = "Since 4 December 2026, Selfless Services Ltd operates the service and is the data controller.";
+const OPERATOR_PA = "4 ਦਸੰਬਰ 2026 ਤੋਂ, Selfless Services Ltd ਇਹ ਸੇਵਾ ਚਲਾਉਂਦੀ ਹੈ ਅਤੇ ਡਾਟਾ ਕੰਟਰੋਲਰ ਹੈ।";
 const AGE_EN = "You must be 16 or over to have an account, or 18 or over if you live in India, Kenya or the United Arab Emirates. Anyone can read the public pages without one.";
 const AGE_PA = "ਖਾਤਾ ਰੱਖਣ ਲਈ ਤੁਹਾਡੀ ਉਮਰ 16 ਸਾਲ ਜਾਂ ਵੱਧ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ, ਜਾਂ ਜੇ ਤੁਸੀਂ ਭਾਰਤ, ਕੀਨੀਆ ਜਾਂ ਸੰਯੁਕਤ ਅਰਬ ਅਮੀਰਾਤ ਵਿੱਚ ਰਹਿੰਦੇ ਹੋ ਤਾਂ 18 ਸਾਲ ਜਾਂ ਵੱਧ। ਜਨਤਕ ਸਫ਼ੇ ਕੋਈ ਵੀ ਬਿਨਾਂ ਖਾਤੇ ਦੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ।";
 const PRECEDENCE_EN = "If the English and Panjabi versions differ, the English version applies.";
@@ -46,6 +46,13 @@ describe("operator, age rule and language precedence, in both languages", () => 
   it("names the operator as the individual controller in English and Panjabi", () => {
     expect(english).toContain(OPERATOR_EN);
     expect(panjabi).toContain(OPERATOR_PA);
+    for (const part of [english, panjabi]) {
+      expect(part).toContain("17062047");
+      expect(part).toContain("Piccadilly Business Centre, Blackett Street, Manchester, M12 6AE, United Kingdom");
+      expect(part).toContain("ZC211708");
+      expect(part).not.toMatch(/Jasvant|ਜਸਵੰਤ|Washington|ਵਾਸ਼ਿੰਗਟਨ/);
+    }
+    expect(english).toContain("governed by the laws of England and Wales");
   });
   it("states the minimum age of 16 in English and Panjabi", () => {
     expect(english).toContain(AGE_EN);
