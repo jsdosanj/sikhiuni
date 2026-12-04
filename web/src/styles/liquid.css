@@ -305,7 +305,7 @@ body.hc .lq-rail-item { color: #fff; }
   body.lq .su-tab.is-active::before { top: auto; bottom: 4px; width: 16px; height: 3px; border-radius: 3px; background: var(--lq-gold); }
   body.lq #a11y-fab { bottom: calc(var(--lq-tabbar-h) + 22px + env(safe-area-inset-bottom)); width: 44px; height: 44px; }
   body.lq #a11y-panel { bottom: calc(var(--lq-tabbar-h) + 76px + env(safe-area-inset-bottom)); }
-  body.lq .network-donate-fixed { bottom: calc(var(--lq-tabbar-h) + 22px + env(safe-area-inset-bottom)); right: auto; left: max(14px, env(safe-area-inset-left)); min-height: 44px; padding: 8px 16px; font-size: 14px; }
+  body.lq .network-donate-fixed { bottom: calc(var(--lq-tabbar-h) + 22px + env(safe-area-inset-bottom)); right: auto; left: max(14px, env(safe-area-inset-left)); min-height: 32px; padding: 5px 14px; font-size: 13px; }
   body.lq .su-sheet { display: block; }
   body.lq .su-sheet[hidden] { display: none; }
   body.lq .su-sheet-panel { background: var(--lq-glass-backing); border-top: 0; border-radius: 28px 28px 0 0; box-shadow: var(--lq-rim), 0 -24px 60px rgba(8, 12, 20, 0.35); }
