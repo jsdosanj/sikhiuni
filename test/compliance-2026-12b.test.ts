@@ -45,6 +45,8 @@ function makeEnv() {
       ('old1','old1@x.com','Baljit','learner',0), ('old2','old2@x.com','Charan','learner',0);
     INSERT INTO course_teachers VALUES ('C','t',0), ('C','t2',0);
     INSERT INTO enrollments VALUES ('old1','course','C',0), ('old2','course','C',0);
+    -- Both older learners have since confirmed the age rule (account/age-rule.js, H1).
+    INSERT INTO age_confirmations (user_id, floor, confirmed_at, age_rule_country) VALUES ('old1',16,0,'default'), ('old2',16,0,'default');
   `);
   for (const [sid, uid] of [["st", "t"], ["st2", "t2"], ["sadm", "adm"], ["so1", "old1"], ["so2", "old2"], ["sn", "new1"]])
     sql.prepare("INSERT INTO sessions (id, user_id, expires_at, mfa_ok) VALUES (?,?,?,1)").run(sid, uid, now + 1e7);
@@ -59,6 +61,8 @@ const G = async (h: any, sid: string, path: string) => { const r = await h({ req
 async function makeNewLearner() {
   await insertUserWithOptin(env, { id: "new1", email: "new1@x.com", name: "Amar", role: "learner", createdAt: Date.now(), marketing: false });
   sql.exec("INSERT INTO enrollments VALUES ('new1','course','C',0)");
+  // Sign-up records the age rule before the account row (register-complete.js).
+  sql.exec("INSERT INTO age_confirmations (user_id, floor, confirmed_at, age_rule_country) VALUES ('new1',16,0,'default')");
 }
 
 beforeEach(() => {
@@ -80,9 +84,12 @@ describe("1. new accounts start with high-privacy defaults; existing accounts ke
     expect(sql.prepare("SELECT enabled FROM activity_prefs WHERE user_id='new1'").get()).toEqual({ enabled: 0 });
     expect(sql.prepare("SELECT peer_dms FROM dm_prefs WHERE user_id='new1'").get()).toEqual({ peer_dms: 0 });
   });
-  it("an account made before the change (no rows) keeps both on", async () => {
+  it("an account made before the change (no rows) keeps both on once the age rule is confirmed, and has both off until then", async () => {
     expect(await activityTimerOn(env, "old1")).toBe(true);
     expect(await peerDmsOn(env, "old1")).toBe(true);
+    sql.exec("DELETE FROM age_confirmations WHERE user_id='old1'");
+    expect(await activityTimerOn(env, "old1")).toBe(false);
+    expect(await peerDmsOn(env, "old1")).toBe(false);
   });
 });
 

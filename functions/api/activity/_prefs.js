@@ -1,4 +1,5 @@
 import { schemaOnce } from "../_schema-once.js";
+import { ageConfirmedOrOff } from "../auth/_age.js";
 
 // The daily activity timer's per-user switch (owner request, 2 December 2026).
 //
@@ -21,7 +22,8 @@ export function ensureActivityPrefs(env) {
 export async function activityTimerOn(env, userId) {
   await ensureActivityPrefs(env);
   const row = await env.DB.prepare("SELECT enabled FROM activity_prefs WHERE user_id = ?").bind(userId).first();
-  return row ? row.enabled === 1 : ACTIVITY_TIMER_EXISTING_ACCOUNT;
+  // Off for an account with no age record until its holder confirms the age rule (H1).
+  return ageConfirmedOrOff(env, userId, row ? row.enabled === 1 : ACTIVITY_TIMER_EXISTING_ACCOUNT);
 }
 
 export async function setActivityTimer(env, userId, enabled) {

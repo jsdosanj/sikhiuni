@@ -1,6 +1,7 @@
 import { json, getUser, newId, logEvent } from "./_lib.js";
 import { canTeach, isEnrolled, validCourseId, cleanText } from "./_course-auth.js";
 import { ensureMessaging, getSettings, isMuted, isBlocked, filterText, pairKey, peerDmsOn, setPeerDms } from "./_messaging.js";
+import { hasAgeConfirmation } from "./auth/_age.js";
 import { notify, sendEmail } from "./_notify.js";
 import { recordRemoval } from "./_moderation.js";
 import { REPORT_REASONS, REPORT_THANKS, reasonCategory, reportReasonText } from "./report.js";
@@ -167,6 +168,8 @@ export async function onRequestPost({ request, env }) {
 
   if (b.action === "set_peer_dms") {
     if (typeof b.enabled !== "boolean") return json({ error: "enabled must be true or false" }, 400);
+    // An account with no age record cannot switch it on until the age rule is confirmed (H1).
+    if (b.enabled && !(await hasAgeConfirmation(env, user.id))) return json({ error: "Please confirm the age rule on your dashboard first. Until then messages from other learners stay switched off.", code: "age_rule" }, 409);
     await setPeerDms(env, user.id, b.enabled);
     await logEvent(env, user, b.enabled ? "peer_dms_on" : "peer_dms_off", user.id, null, { subject: user.id, targetType: "account" });
     return json({ ok: true, peerDms: b.enabled });

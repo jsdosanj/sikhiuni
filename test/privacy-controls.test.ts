@@ -55,6 +55,8 @@ function makeEnv(extra: Record<string, any> = {}) {
   sql.exec(`
     INSERT INTO users (id, email, username, name, role, created_at) VALUES ('u1','u1@x.com','learner1','One','learner',${now});
     INSERT INTO sessions (id, user_id, expires_at, mfa_ok) VALUES ('s1','u1',${now + 1e7},1);
+    -- u1 is an older account that has confirmed the age rule (account/age-rule.js, H1).
+    INSERT INTO age_confirmations (user_id, floor, confirmed_at, age_rule_country) VALUES ('u1',16,${now},'default');
   `);
   return { sql, env: { DB, MEDIA: { delete: async () => {} }, ADMIN_EMAILS: "", ...extra } as any };
 }

@@ -181,6 +181,18 @@ export async function recordAgeConfirmation(env, userId, at = Date.now(), floor 
     .bind(userId, floor, at, rule).run();
 }
 
+// User controls audit, 4 December 2026 (H1). Accounts made before the age step
+// have no age record. For them the higher-risk features are OFF, whatever was
+// stored, until the holder confirms the age rule (account/age-rule.js). New
+// accounts always have a record, so this changes nothing for them.
+//   ageConfirmedOrOff(env, userId, value) -> value if confirmed, else false
+//   PUBLIC_PROFILE_AGE_GATE: SQL condition for public teacher profiles
+export const PUBLIC_PROFILE_AGE_GATE = "user_id IN (SELECT user_id FROM age_confirmations WHERE floor >= 16)";
+export async function ageConfirmedOrOff(env, userId, value) {
+  if (!value) return false;
+  return hasAgeConfirmation(env, userId);
+}
+
 export async function hasAgeConfirmation(env, userId) {
   await ensureAgeTables(env);
   const row = await env.DB.prepare("SELECT floor FROM age_confirmations WHERE user_id = ?").bind(userId).first();

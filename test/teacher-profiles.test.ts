@@ -135,7 +135,8 @@ function fakeDB() {
     if (sql.includes("FROM course_teachers WHERE user_id")) {
       return { results: (courseTeachers.get(b[0]) || []).map((id) => ({ course_id: id })) };
     }
-    if (sql.match(/FROM teacher_profiles WHERE is_public=1 ORDER BY display_name/)) {
+    // The age gate (H1, PUBLIC_PROFILE_AGE_GATE) is treated as met: these teachers confirmed the age rule.
+    if (sql.match(/FROM teacher_profiles WHERE is_public=1( AND user_id IN \(SELECT user_id FROM age_confirmations[^)]*\))? ORDER BY display_name/)) {
       return { results: [...profiles.values()].filter((p) => p.is_public).sort((a, b2) => a.display_name.localeCompare(b2.display_name)) };
     }
     if (sql.includes("FROM teacher_profiles tp JOIN users u ON u.id=tp.user_id") && sql.includes("publish_requested_at IS NOT NULL")) {

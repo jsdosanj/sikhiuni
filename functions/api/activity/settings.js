@@ -1,5 +1,8 @@
 import { json, requireUser, parseBody, logEvent } from "../_lib.js";
 import { activityTimerOn, setActivityTimer } from "./_prefs.js";
+import { hasAgeConfirmation } from "../auth/_age.js";
+
+export const AGE_RULE_FIRST = "Please confirm the age rule on your dashboard first. Until then this stays switched off.";
 
 // GET  /api/activity/settings -> { enabled }
 // POST /api/activity/settings { enabled: boolean }  -> switch the daily activity timer on or off
@@ -32,6 +35,8 @@ export async function onRequestPost({ request, env }) {
     return json({ ok: true, deleted });
   }
   if (!body || typeof body.enabled !== "boolean") return json({ error: "enabled (true or false) or action \"delete\" required" }, 400);
+  // An account with no age record cannot switch it on until the age rule is confirmed (H1).
+  if (body.enabled && !(await hasAgeConfirmation(env, user.id))) return json({ error: AGE_RULE_FIRST, code: "age_rule" }, 409);
   await setActivityTimer(env, user.id, body.enabled);
   await logEvent(env, user, body.enabled ? "activity_timer_on" : "activity_timer_off", user.id, null, { subject: user.id, targetType: "account" });
   return json({ ok: true, enabled: body.enabled });

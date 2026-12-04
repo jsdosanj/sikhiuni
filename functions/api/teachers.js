@@ -1,5 +1,11 @@
 import { json } from "./_lib.js";
 import { TEACHER_PUBLIC_COLS, presentTeacherProfile as present } from "./_teacher-page.js";
+import { ensureAgeTables, PUBLIC_PROFILE_AGE_GATE } from "./auth/_age.js";
+
+// A public profile needs an age record (user controls audit, 4 December 2026, H1):
+// an account made before the age step stays hidden until its holder confirms the
+// age rule (account/age-rule.js).
+const PUBLIC = `is_public=1 AND ${PUBLIC_PROFILE_AGE_GATE}`;
 
 async function ensure(env) {
   await env.DB.prepare(
@@ -11,6 +17,7 @@ async function ensure(env) {
     "publish_requested_at INTEGER, approved_at INTEGER, approved_by TEXT, " +
     "created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"
   ).run();
+  await ensureAgeTables(env);
 }
 
 const PUBLIC_COLS = TEACHER_PUBLIC_COLS.replace("user_id, ", "");
@@ -28,17 +35,17 @@ export async function onRequestGet({ request, env }) {
   const professor = p.get("professor");
 
   if (slug) {
-    const row = await env.DB.prepare(`SELECT user_id, ${PUBLIC_COLS} FROM teacher_profiles WHERE slug=? AND is_public=1`).bind(slug).first();
+    const row = await env.DB.prepare(`SELECT user_id, ${PUBLIC_COLS} FROM teacher_profiles WHERE slug=? AND ${PUBLIC}`).bind(slug).first();
     if (!row) return json({ error: "not found" }, 404);
     const { results } = await env.DB.prepare("SELECT course_id FROM course_teachers WHERE user_id=?").bind(row.user_id).all();
     return json({ teacher: present(row), assignedCourseIds: (results || []).map((r) => r.course_id) });
   }
 
   if (professor) {
-    const row = await env.DB.prepare(`SELECT ${PUBLIC_COLS} FROM teacher_profiles WHERE claimed_professor=? AND is_public=1`).bind(professor).first();
+    const row = await env.DB.prepare(`SELECT ${PUBLIC_COLS} FROM teacher_profiles WHERE claimed_professor=? AND ${PUBLIC}`).bind(professor).first();
     return json({ teacher: present(row) });
   }
 
-  const { results } = await env.DB.prepare(`SELECT ${PUBLIC_COLS} FROM teacher_profiles WHERE is_public=1 ORDER BY display_name`).all();
+  const { results } = await env.DB.prepare(`SELECT ${PUBLIC_COLS} FROM teacher_profiles WHERE ${PUBLIC} ORDER BY display_name`).all();
   return json({ teachers: (results || []).map(present) });
 }

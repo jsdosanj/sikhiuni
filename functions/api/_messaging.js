@@ -5,6 +5,7 @@
 //   teachers_read_dms (shown to learners when on), filter_enabled.
 // Blocks are per user pair and apply in every course; mutes are per course.
 import { schemaOnce } from "./_schema-once.js";
+import { ageConfirmedOrOff } from "./auth/_age.js";
 
 export const DEFAULT_SETTINGS = { forums_enabled: 1, forum_locked: 0, dms_enabled: 1, dm_starters: "learners", teachers_read_dms: 0, filter_enabled: 1 };
 export const FORUM_CATEGORIES = ["general", "qa", "announcements"];
@@ -45,7 +46,8 @@ export function ensureMessaging(env) {
 export async function peerDmsOn(env, userId) {
   await ensureMessaging(env);
   const row = await env.DB.prepare("SELECT peer_dms FROM dm_prefs WHERE user_id=?").bind(userId).first();
-  return row ? row.peer_dms === 1 : PEER_DMS_EXISTING_ACCOUNT === 1;
+  // Off for an account with no age record until its holder confirms the age rule (H1).
+  return ageConfirmedOrOff(env, userId, row ? row.peer_dms === 1 : PEER_DMS_EXISTING_ACCOUNT === 1);
 }
 
 export async function setPeerDms(env, userId, on) {

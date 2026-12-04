@@ -4,6 +4,7 @@ import { logEvent } from './functions/api/_lib.js';
 import { pruneAudit, verifyChain } from './functions/api/_audit.js';
 import { expiredRowPurges } from './functions/api/_purge.js';
 import { drainR2DeletionQueue } from './functions/api/account/_erase.js';
+import { PUBLIC_PROFILE_AGE_GATE } from './functions/api/auth/_age.js';
 import { decoyResponse, scanCanaries, honeypotBlocked, recordTrap, honeypotCanaryCount24h } from './functions/api/_honeypot.js';
 import { queueDueSoon, sendDigests, pruneNotifications } from './functions/api/_notify.js';
 import { getLearningUser } from './functions/api/_learning-user.js';
@@ -93,6 +94,7 @@ import { onRequestGet as enrollmentsGet, onRequestPost as enrollmentsPost } from
 import { onRequestGet as accountExportGet } from "./functions/api/account/export.js";
 import { onRequestGet as accountActivityGet, onRequestPost as accountActivityPost } from "./functions/api/account/activity.js";
 import { onRequestGet as rulesReminderGet, onRequestPost as rulesReminderPost } from "./functions/api/account/rules-reminder.js";
+import { onRequestGet as ageRuleGet, onRequestPost as ageRulePost } from "./functions/api/account/age-rule.js";
 import { onRequestGet as coursePoliciesGet, onRequestPost as coursePoliciesPost } from "./functions/api/course-policies.js";
 import { onRequestGet as journalGet, onRequestPost as journalPost } from "./functions/api/journal.js";
 import { onRequestGet as glossaryGet, onRequestPost as glossaryPost } from "./functions/api/glossary.js";
@@ -203,6 +205,7 @@ const routes = {
   "/api/account/export": { GET: accountExportGet },
   "/api/account/activity": { GET: accountActivityGet, POST: accountActivityPost },
   "/api/account/rules-reminder": { GET: rulesReminderGet, POST: rulesReminderPost },
+  "/api/account/age-rule": { GET: ageRuleGet, POST: ageRulePost },
   "/api/course-policies": { GET: coursePoliciesGet, POST: coursePoliciesPost },
   "/api/journal": { GET: journalGet, POST: journalPost },
   "/api/glossary": { GET: glossaryGet, POST: glossaryPost },
@@ -256,6 +259,7 @@ const RATE_LIMITS = {
   "/api/report": { limit: 5, window: 60 },  // in-app Report button (also one per item and 20 a day per account, report.js)
   "/api/account/activity": { limit: 5, window: 60 },  // sign out everywhere
   "/api/account/rules-reminder": { limit: 10, window: 60 },  // records that the 90-day rules reminder was shown
+  "/api/account/age-rule": { limit: 10, window: 60 },  // confirm the age rule (older accounts)
   "/api/activity/settings": { limit: 20, window: 60 },  // activity timer switch and history delete
   "/api/course-policies": { limit: 30, window: 60 },
   "/api/journal": { limit: 20, window: 60 },
@@ -622,7 +626,7 @@ export default {
       const slug = decodeURIComponent(pathname.slice("/teacher/".length)).replace(/\/$/, "");
       if (/^[a-z0-9-]+$/.test(slug)) {
         const profile = await env.DB.prepare(
-          `SELECT ${TEACHER_PUBLIC_COLS} FROM teacher_profiles WHERE slug=? AND is_public=1`
+          `SELECT ${TEACHER_PUBLIC_COLS} FROM teacher_profiles WHERE slug=? AND is_public=1 AND ${PUBLIC_PROFILE_AGE_GATE}`
         ).bind(slug).first().catch(() => null);
         if (profile) {
           const { results } = await env.DB.prepare("SELECT course_id FROM course_teachers WHERE user_id=?")
@@ -636,7 +640,7 @@ export default {
     // profiles without a redeploy — unlike the build-time Astro sitemaps).
     if (pathname === "/sitemaps/teachers.xml") {
       const { results } = await env.DB.prepare(
-        "SELECT slug, updated_at FROM teacher_profiles WHERE is_public=1 ORDER BY slug"
+        `SELECT slug, updated_at FROM teacher_profiles WHERE is_public=1 AND ${PUBLIC_PROFILE_AGE_GATE} ORDER BY slug`
       ).all().catch(() => ({ results: [] }));
       const body =
         `<?xml version="1.0" encoding="UTF-8"?>\n` +

@@ -23,6 +23,8 @@ function makeEnv() {
     CREATE TABLE teacher_profiles (user_id TEXT PRIMARY KEY, is_public INTEGER, verification_level TEXT);
     INSERT INTO users (id, email, name, role) VALUES ('t','t@x.com','Teacher','teacher'), ('tB','tb@x.com','Other Teacher','teacher'), ('adm','a@x.com','Admin','admin'),
       ('amar','amar@x.com','Amar','learner'), ('bal','bal@x.com','Baljit','learner'), ('cha','cha@x.com','Charan','learner'), ('out','out@x.com','Outsider','learner');
+    CREATE TABLE age_confirmations (user_id TEXT PRIMARY KEY, floor INTEGER NOT NULL, confirmed_at INTEGER NOT NULL, age_rule_country TEXT);
+    INSERT INTO age_confirmations SELECT id, 16, 0, 'default' FROM users;
     INSERT INTO course_teachers VALUES ('C','t',0), ('D','tB',0);
     INSERT INTO enrollments VALUES ('amar','course','C',0), ('bal','course','C',0), ('cha','course','C',0), ('out','course','D',0), ('amar','course','D',0);
   `);
