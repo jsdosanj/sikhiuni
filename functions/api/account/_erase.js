@@ -59,6 +59,7 @@ const USER_ID_TABLES = [
   "calendar_feeds", "lms_quiz_attempts", "group_members", "group_posts", "attendance", "badge_awards",
   "user_flags", "teacher_profiles", "professor_claims", "daily_activity", "activity_prefs",
   "course_consents", "dm_prefs", "moderation_decisions", "rules_reminders", "age_confirmations",
+  "account_suspensions",
 ];
 
 /**

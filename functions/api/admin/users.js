@@ -1,7 +1,8 @@
 import { json, requireMfa, logEvent, parseBody } from "../_lib.js";
 import { revokeTrustedDevices } from "../auth/_trusted-device.js";
 import { mergeAccount } from "./_merge-account.js";
-import { recordRemoval, requireGround, GROUND_REQUIRED } from "../_moderation.js";
+import { recordRemoval, requireGround, GROUND_REQUIRED, cleanReason } from "../_moderation.js";
+import { ensureSuspensions, MAX_SUSPENSION_DAYS } from "../_suspension.js";
 
 // Clearing part of a profile (UK Online Safety Act risk assessment, 4 December 2026).
 // Sikhi University profiles have a display name (every account) and, for teachers, a
@@ -94,6 +95,45 @@ export async function onRequestPost({ request, env }) {
     const reference = await recordRemoval(env, { userId: id, kind: "profile", target: done.join(","), ground, reason: body.reason, actor: user,
       detail: `your ${listJoin(done)} (replaced with a neutral default).` });
     return json({ ok: true, cleared: done, reference });
+  }
+
+  // { action: 'suspend', id, ground: 'terms'|'illegal', reason?, days? } -> suspend an
+  // account (user controls audit M11): every session ends, sign-in is refused until
+  // it ends (days, 1 to 365) or is lifted (no days), and the person gets a statement
+  // of reasons. Admins (ADMIN_EMAILS) and the acting admin cannot be suspended here.
+  // { action: 'unsuspend', id } -> lift it early.
+  if (body.action === "suspend" || body.action === "unsuspend") {
+    const id = String(body.id || "");
+    const target = id ? await env.DB.prepare("SELECT id, email, role FROM users WHERE id=?").bind(id).first() : null;
+    if (!target) return json({ error: "not found" }, 404);
+    await ensureSuspensions(env);
+    if (body.action === "unsuspend") {
+      await env.DB.prepare("DELETE FROM account_suspensions WHERE user_id=?").bind(id).run();
+      await logEvent(env, user, "account_unsuspended", id, null, { subject: id, targetType: "user" });
+      return json({ ok: true, suspended: false });
+    }
+    if (target.id === user.id || target.role === "admin") return json({ error: "Administrators cannot be suspended here." }, 403);
+    const ground = requireGround(body.ground);
+    if (!ground) return json({ error: GROUND_REQUIRED }, 400);
+    let until = null;
+    if (body.days !== undefined && body.days !== null && body.days !== "") {
+      const d = Number(body.days);
+      if (!Number.isInteger(d) || d < 1 || d > MAX_SUSPENSION_DAYS) return json({ error: `days must be a whole number from 1 to ${MAX_SUSPENSION_DAYS}, or left out to suspend until lifted` }, 400);
+      until = Date.now() + d * 24 * 60 * 60 * 1000;
+    }
+    const now = Date.now();
+    const reason = cleanReason(body.reason, "suspension");
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO account_suspensions (user_id, ground, reason, decided_by, suspended_at, until) VALUES (?,?,?,?,?,?) " +
+        "ON CONFLICT(user_id) DO UPDATE SET ground=excluded.ground, reason=excluded.reason, decided_by=excluded.decided_by, suspended_at=excluded.suspended_at, until=excluded.until")
+        .bind(id, ground, reason, user.id, now, until),
+      env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(id),
+    ]);
+    await revokeTrustedDevices(env, id);
+    await logEvent(env, user, "account_suspended", id, `ground=${ground}; until=${until ? new Date(until).toISOString() : "lifted"}`, { subject: id, targetType: "user" });
+    const reference = await recordRemoval(env, { userId: id, kind: "suspension", target: id, ground, reason: body.reason, actor: user,
+      detail: until ? `your account is suspended until ${new Date(until).toUTCString()}.` : "your account is suspended until we lift the suspension." });
+    return json({ ok: true, suspended: true, until, reference });
   }
 
   if (body.action === "mfa_reset") {

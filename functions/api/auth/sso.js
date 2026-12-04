@@ -1,6 +1,7 @@
 import { newId, sessionCookie, isAdminEmail, logEvent } from "../_lib.js";
 import { sessionNeedsMfa } from "./_trusted-device.js";
 import { verifySsoToken, safeSsoReturnPath } from "../../_sso.js";
+import { activeSuspension, SUSPENDED_MESSAGE } from "../_suspension.js";
 import { isAgeBlocked, startAgeCheck, hasAgeConfirmation, AGE_CHECK_EXISTING_ACCOUNTS, UNDER_AGE_MESSAGE } from "./_age.js";
 
 export const SSO_MAX_TOKEN_LIFETIME_MS = 10 * 60 * 1000;
@@ -95,6 +96,8 @@ export async function onRequestGet(context) {
     const cookie = await startAgeCheck(env, { email, source: "sso", userId: user.id });
     return new Response(null, { status: 302, headers: { Location: ageStep, "Set-Cookie": cookie } });
   }
+
+  if (await activeSuspension(env, user.id)) return fail(SUSPENDED_MESSAGE);
 
   const sid = newId() + newId();
   const expires = Date.now() + 30 * 24 * 60 * 60 * 1000; // 30 days, matches verify.js

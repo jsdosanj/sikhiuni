@@ -1,5 +1,6 @@
 import { verifyFamilyCredentials, familyErrorMessage } from '../../familyCredentials.js';
 import { identifierRef } from "../_audit.js";
+import { suspendedResponse } from '../_suspension.js';
 import { isAgeBlocked, startAgeCheck, hasAgeConfirmation, AGE_CHECK_EXISTING_ACCOUNTS, UNDER_AGE_MESSAGE } from './_age.js';
 import { newId, sessionCookie, logEvent, json } from "../_lib.js";
 import { sessionNeedsMfa } from "./_trusted-device.js";
@@ -74,6 +75,9 @@ export async function onRequestPost({ request, env }) {
   if (AGE_CHECK_EXISTING_ACCOUNTS && !(await hasAgeConfirmation(env, u.id))) {
     return holdForAgeStep(env, request, { email: u.email, source: via, userId: u.id });
   }
+
+  const suspended = await suspendedResponse(env, u.id);
+  if (suspended) return suspended;
 
   const sid = newId() + newId();
   const expires = Date.now() + 30 * 24 * 60 * 60 * 1000;

@@ -20,6 +20,7 @@ export const MODERATION_KINDS = {
   peer_review: "a peer review you wrote",
   group_post: "a post you wrote on a group board",
   profile: "part of your profile",
+  suspension: "your account",
 };
 export const GROUNDS = ["terms", "illegal"];
 export const DEFAULT_REASON = "It was reviewed by a moderator and found to break the acceptable use rules in our Terms of Service.";
@@ -58,6 +59,15 @@ const KIND_TEXT = {
     after: "You can change your profile again, within our Terms of Service.",
     title: "We cleared part of your profile",
     subject: "Part of your Sikhi University profile was cleared",
+  },
+  // An administrator suspended the account (admin/users.js suspend, user controls
+  // audit M11). `detail` says until when.
+  suspension: {
+    opening: "We have suspended your Sikhi University account. While it is suspended you cannot sign in, post or send messages. Your account and its data are kept.",
+    decider: "This decision was made by a person (one of our administrators). It was not made by an automated system.",
+    after: "You can still ask us to delete your account, or to send you a copy of your data, by emailing akaal@sikhi.io.",
+    title: "Your account is suspended",
+    subject: "Your Sikhi University account is suspended",
   },
 };
 

@@ -427,7 +427,7 @@ import Base from '../layouts/Base.astro';
           const renderList = (items) => items.map((u2) => {
             const passed2 = userPassed[u2.id] || 0; const enrolled = userCourses[u2.id] || 0;
             return `<tr class="border-t border-line align-middle" data-id="${esc(u2.id)}">
-              <td class="py-2"><div class="font-semibold">${esc(u2.name || '-')}</div><div class="font-sans text-xs text-muted">${esc(u2.email)} · <button class="underline" data-user-audit="${esc(u2.id)}">Activity</button> · <button class="underline" data-clear-profile="${esc(u2.id)}">Clear profile</button></div></td>
+              <td class="py-2"><div class="font-semibold">${esc(u2.name || '-')}</div><div class="font-sans text-xs text-muted">${esc(u2.email)} · <button class="underline" data-user-audit="${esc(u2.id)}">Activity</button> · <button class="underline" data-clear-profile="${esc(u2.id)}">Clear profile</button>${u2.role === 'admin' ? '' : ` · <button class="underline text-danger" data-suspend="${esc(u2.id)}">Suspend</button> · <button class="underline" data-unsuspend="${esc(u2.id)}">Lift suspension</button>`}</div></td>
               <td>${badge(u2.role)}</td>
               <td class="whitespace-nowrap text-muted font-sans text-xs">${fmt(u2.created_at)}</td>
               <td class="font-sans text-xs">${enrolled ? `${passed2}/${enrolled} passed` : '-'}</td>
@@ -445,6 +445,21 @@ import Base from '../layouts/Base.astro';
               const { ok, d } = await api('/api/admin/users', { method: 'POST', body: JSON.stringify({ action: 'clear_profile', id: b.dataset.clearProfile, fields: why.choices, ground: why.ground, reason: why.reason }) });
               window.suToast(ok ? 'Cleared: ' + (d.cleared || []).join(', ') + '. The person has been told why.' : (d.error || 'Could not clear.'), ok ? undefined : 'error');
               if (ok) draw();
+            }));
+          };
+          // Suspend an account (functions/api/admin/users.js suspend; user controls audit M11).
+          // Ends its sessions, refuses sign-in, and sends the person a statement of reasons.
+          const wireSuspend = () => {
+            panel.querySelectorAll('[data-suspend]').forEach((b) => b.addEventListener('click', async () => {
+              const why = await askModerationReason({ title: 'Suspend this account', confirmLabel: 'Suspend', notePrompt: 'Note to the person (optional)' });
+              if (!why) return;
+              const days = (window.prompt('For how many days? Leave empty to suspend until you lift it.', '') || '').trim();
+              const { ok, d } = await api('/api/admin/users', { method: 'POST', body: JSON.stringify({ action: 'suspend', id: b.dataset.suspend, ground: why.ground, reason: why.reason, days: days || undefined }) });
+              window.suToast(ok ? 'Suspended. The person has been told why and how to appeal.' : (d.error || 'Could not suspend.'), ok ? undefined : 'error');
+            }));
+            panel.querySelectorAll('[data-unsuspend]').forEach((b) => b.addEventListener('click', async () => {
+              const { ok, d } = await api('/api/admin/users', { method: 'POST', body: JSON.stringify({ action: 'unsuspend', id: b.dataset.unsuspend }) });
+              window.suToast(ok ? 'Suspension lifted.' : (d.error || 'Could not lift it.'), ok ? undefined : 'error');
             }));
           };
           const wireRoleButtons = () => panel.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { const row = b.closest('[data-id]'); api('/api/admin/users', { method: 'POST', body: JSON.stringify({ id: row.dataset.id, role: b.dataset.set }) }).then(({ ok }) => { if (ok) draw(); }); }));
@@ -475,7 +490,7 @@ import Base from '../layouts/Base.astro';
               <thead><tr class="thead-ledger"><th class="py-1">Name / Email</th><th>Role</th><th>Joined</th><th>Progress</th><th>Set role</th></tr></thead>
               <tbody id="users-body">${renderList(list)}</tbody>
             </table></div>`;
-          wireRoleButtons(); wireAudit();
+          wireRoleButtons(); wireAudit(); wireSuspend();
           document.getElementById('merge-go').addEventListener('click', () => {
             const sourceId = document.getElementById('merge-source').value;
             const targetId = document.getElementById('merge-target').value;
@@ -500,7 +515,7 @@ import Base from '../layouts/Base.astro';
             else if (sortF === 'passed') filtered.sort((a, b) => (userPassed[b.id] || 0) - (userPassed[a.id] || 0));
             else filtered.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
             document.getElementById('users-body').innerHTML = renderList(filtered);
-            wireRoleButtons(); wireAudit();
+            wireRoleButtons(); wireAudit(); wireSuspend();
           };
           ['user-search', 'user-role', 'user-sort'].forEach((id) => { const el = document.getElementById(id); if (el) { el.addEventListener('input', rerender); el.addEventListener('change', rerender); } });
         });

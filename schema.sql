@@ -599,3 +599,5 @@ CREATE TABLE IF NOT EXISTS rules_reminders (user_id TEXT PRIMARY KEY, shown_at I
 -- Account deletion (migrations/0039_r2_deletion_queue.sql): keys of a deleted
 -- account's stored files still to be removed from R2; retried by the daily cron.
 CREATE TABLE IF NOT EXISTS r2_deletion_queue (key TEXT PRIMARY KEY, queued_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT);
+-- Account suspension (migrations/0040_account_suspensions.sql, functions/api/_suspension.js).
+CREATE TABLE IF NOT EXISTS account_suspensions (user_id TEXT PRIMARY KEY, ground TEXT NOT NULL, reason TEXT NOT NULL, decided_by TEXT, suspended_at INTEGER NOT NULL, until INTEGER);

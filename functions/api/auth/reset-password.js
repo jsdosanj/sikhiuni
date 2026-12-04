@@ -1,3 +1,4 @@
+import { suspendedResponse } from "../_suspension.js";
 import { newId, sessionCookie, readCookie, logEvent, json } from "../_lib.js";
 import { revokeTrustedDevices } from "./_trusted-device.js";
 import { hashPassword } from "../../_password.js";
@@ -41,6 +42,10 @@ export async function onRequestPost({ request, env }) {
   await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id).run();
   await revokeTrustedDevices(env, u.id);
   await logEvent(env, u, "password_changed", u.id, "via reset code", { subject: u.id, targetType: "account" });
+
+  // The password is changed, but a suspended account gets no session (M11).
+  const suspended = await suspendedResponse(env, u.id);
+  if (suspended) return suspended;
 
   const sid = newId() + newId();
   const expires = Date.now() + 30 * 24 * 60 * 60 * 1000;

@@ -1,6 +1,7 @@
 import { newId, sessionCookie, isAdminEmail, logEvent, json } from "../_lib.js";
 import { insertUserWithOptin, sendWelcomeEmail } from "./_onboarding.js";
 import { sessionNeedsMfa } from "./_trusted-device.js";
+import { suspendedResponse } from "../_suspension.js";
 import {
   AGE_TICKET_COOKIE, UNDER_AGE_MESSAGE, AGE_BLOCK_SET_COOKIE,
   isAgeBlocked, checkBirthDate, takeAgeCheck, dropAgeCheck, recordAgeConfirmation,
@@ -99,6 +100,8 @@ export async function onRequestPost(context) {
     }
   }
 
+  const suspended = await suspendedResponse(env, user.id);
+  if (suspended) return suspended;
   const sid = newId() + newId();
   const mfaRequired = await sessionNeedsMfa(env, request, user.id);
   await env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at, mfa_ok) VALUES (?,?,?,?)")

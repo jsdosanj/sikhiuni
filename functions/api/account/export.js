@@ -118,6 +118,7 @@ export async function onRequestGet({ request, env }) {
     // Compliance, December 2026.
     messages_with_classmates: await all("SELECT peer_dms, updated_at FROM dm_prefs WHERE user_id=?", user.id),
     moderation_decisions: await all("SELECT kind, course_id, ground, reason, decided_at FROM moderation_decisions WHERE user_id=?", user.id),
+    suspension: await all("SELECT ground, reason, suspended_at, until FROM account_suspensions WHERE user_id=?", user.id),
     rules_reminder: await all("SELECT shown_at FROM rules_reminders WHERE user_id=?", user.id),
     announcements_written: await all("SELECT course_id, title, body, created_at FROM announcements WHERE author_id=?", user.id),
     cohorts_owned: await all("SELECT id, course_id, name, created_at FROM cohorts WHERE owner_id=?", user.id),
