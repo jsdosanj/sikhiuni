@@ -103,7 +103,9 @@ describe("handlers on the full schema", () => {
   it("delete erases the user's rows and keeps anonymous answers", async () => {
     const { sql, env } = makeEnv();
     const r = await deletePost({ request: req("/api/account/delete", { confirm: "DELETE" }), env } as any);
-    expect(r.status).toBe(200);
+    // 202: the sister sites are not reachable here (family deletion); the local erasure is done.
+    expect([200, 202]).toContain(r.status);
+    expect((await r.json()).deleted).toBe(true);
     const n = (q: string) => (sql.prepare(q).get() as any).n;
     for (const t of ["journal_entries", "assignment_extensions", "course_accommodations", "poll_participants", "mfa_trusted_devices", "cohort_members", "push_subs", "daily_activity", "age_confirmations"])
       expect(n(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id='u1'`), t).toBe(0);

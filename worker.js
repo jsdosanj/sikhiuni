@@ -4,6 +4,8 @@ import { logEvent } from './functions/api/_lib.js';
 import { pruneAudit, verifyChain } from './functions/api/_audit.js';
 import { expiredRowPurges } from './functions/api/_purge.js';
 import { drainR2DeletionQueue } from './functions/api/account/_erase.js';
+import { drainFamilyOutbox } from './functions/api/family/_family-delete.js';
+import { onRequestPost as familyDeletePost } from './functions/api/family/delete-account.js';
 import { PUBLIC_PROFILE_AGE_GATE } from './functions/api/auth/_age.js';
 import { decoyResponse, scanCanaries, honeypotBlocked, recordTrap, honeypotCanaryCount24h } from './functions/api/_honeypot.js';
 import { queueDueSoon, sendDigests, pruneNotifications } from './functions/api/_notify.js';
@@ -206,6 +208,7 @@ const routes = {
   "/api/account/activity": { GET: accountActivityGet, POST: accountActivityPost },
   "/api/account/rules-reminder": { GET: rulesReminderGet, POST: rulesReminderPost },
   "/api/account/age-rule": { GET: ageRuleGet, POST: ageRulePost },
+  "/api/family/delete-account": { POST: familyDeletePost },
   "/api/course-policies": { GET: coursePoliciesGet, POST: coursePoliciesPost },
   "/api/journal": { GET: journalGet, POST: journalPost },
   "/api/glossary": { GET: glossaryGet, POST: glossaryPost },
@@ -260,6 +263,7 @@ const RATE_LIMITS = {
   "/api/account/activity": { limit: 5, window: 60 },  // sign out everywhere
   "/api/account/rules-reminder": { limit: 10, window: 60 },  // records that the 90-day rules reminder was shown
   "/api/account/age-rule": { limit: 10, window: 60 },  // confirm the age rule (older accounts)
+  "/api/family/delete-account": { limit: 30, window: 60 },  // signed sister-site deletion requests
   "/api/activity/settings": { limit: 20, window: 60 },  // activity timer switch and history delete
   "/api/course-policies": { limit: 30, window: 60 },
   "/api/journal": { limit: 20, window: 60 },
@@ -429,6 +433,8 @@ async function pruneExpired(env) {
       result[table] = meta.changes;
     } catch (e) { result[table] = `error: ${String(e)}`; }
   }
+  // Sister-site deletions that could not be delivered at deletion time (7-day retry).
+  try { result.family_delete_outbox = await drainFamilyOutbox(env, nowMs); } catch (e) { result.family_delete_outbox = `error: ${String(e)}`; }
   // Stored files of deleted accounts that could not be removed at deletion time.
   try { result.r2_deletion_queue = await drainR2DeletionQueue(env); } catch (e) { result.r2_deletion_queue = `error: ${String(e)}`; }
   // Audit retention + minimisation, then a tamper check of the newest rows.

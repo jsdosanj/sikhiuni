@@ -3,6 +3,7 @@ import { UNUSABLE_CODE } from "./register-start.js";
 import { identifierRef } from "../_audit.js";
 import { hashPassword } from "../../_password.js";
 import { insertUserWithOptin } from "./_onboarding.js";
+import { clearRecreationBlock } from "../family/_family-delete.js";
 import { RSID_COOKIE } from "./register-start.js";
 import { recordAgeConfirmation, MIN_AGE, DEFAULT_AGE_RULE } from "./_age.js";
 
@@ -96,6 +97,8 @@ export async function onRequestPost(context) {
     }
     throw e;
   }
+  // An explicit sign-up ends the 30-day block on silent re-creation (family/_family-delete.js).
+  await clearRecreationBlock(env, pending.email).catch(() => {});
   await logEvent(env, { id, role }, "user_created", id, "password", { subject: id, targetType: "account" });
   if (role === "admin") await logEvent(env, { id, role }, "admin_granted", id, "ADMIN_EMAILS at registration", { subject: id, targetType: "user", after: "admin" });
 

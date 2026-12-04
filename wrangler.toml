@@ -82,6 +82,11 @@ id = "32b7aaabd0414d7e9bbe07c3db63ab49"
 # 2026-09-03: RESEND_API_KEY wasn't even SET on the live Worker at all,
 # meaning sign-in was fully broken before this repoint, not just misrouted).
 MAIL_FROM = "Sikhi University <login@sikhiuni.com>"
+# FAMILY_DELETE_SECRET (Worker secret, the SAME value on sikhi.io, Sikhi University
+# and Panjabi University) signs cross-site account deletion requests
+# (functions/api/family/). Without it a deletion here does not reach the other two
+# sites and they are reported to the person as pending:
+#   npx wrangler secret put FAMILY_DELETE_SECRET
 # ADMIN_EMAILS and RESEND_API_KEY are Worker secrets (encrypted) — kept out
 # of source. env.ADMIN_EMAILS reads the same whether it's a var or a secret.
 

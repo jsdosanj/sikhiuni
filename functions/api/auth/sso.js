@@ -2,6 +2,7 @@ import { newId, sessionCookie, isAdminEmail, logEvent } from "../_lib.js";
 import { sessionNeedsMfa } from "./_trusted-device.js";
 import { verifySsoToken, safeSsoReturnPath } from "../../_sso.js";
 import { activeSuspension, SUSPENDED_MESSAGE } from "../_suspension.js";
+import { recreationBlocked, RECREATION_BLOCKED_MESSAGE } from "../family/_family-delete.js";
 import { isAgeBlocked, startAgeCheck, hasAgeConfirmation, AGE_CHECK_EXISTING_ACCOUNTS, UNDER_AGE_MESSAGE } from "./_age.js";
 
 export const SSO_MAX_TOKEN_LIFETIME_MS = 10 * 60 * 1000;
@@ -82,6 +83,8 @@ export async function onRequestGet(context) {
     // runs instead and never touches the column -- a choice made on this site
     // must win over the hub's echo of it.
     if (isAgeBlocked(request)) return fail(UNDER_AGE_MESSAGE);
+    // Deleted here in the last 30 days: no silent re-creation (family/_family-delete.js).
+    if (await recreationBlocked(env, email)) return fail(RECREATION_BLOCKED_MESSAGE);
     const cookie = await startAgeCheck(env, {
       email, name: payload.name || null, marketing: payload.marketingOptIn === true, source: "sso",
     });

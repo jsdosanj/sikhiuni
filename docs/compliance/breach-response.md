@@ -21,7 +21,7 @@ Exposure of messages, accommodation notes or course records raises the risk leve
 |---|---|
 | Revoke sessions | `npx wrangler d1 execute sikh-university --remote --command "DELETE FROM sessions WHERE user_id = '<id>'"` (table `sessions`), or without the filter |
 | Admin roles | Admin comes from the `ADMIN_EMAILS` secret and is granted at sign-in (`_lib.js:65-68`): remove the address from the secret **and** reset `users.role`, then revoke sessions. MFA is optional for admins |
-| Secrets to rotate if exposed | `SSO_SHARED_SECRET` (shared by all three sites), `MFA_ENC_KEY` (re-encrypt MFA secrets first), `AUDIT_ID_SALT`, `HONEYPOT_SALT`, `UNSUBSCRIBE_SECRET`, `EXPORT_TOKEN`, `STUDIO_PUBLISH_SECRET`, `VAPID_PRIVATE_KEY`, `RESEND_API_KEY`, `CONTACT_RESEND_API_KEY`, `SIKHI_AGENT_KEYS` |
+| Secrets to rotate if exposed | `SSO_SHARED_SECRET` (shared by all three sites), `FAMILY_DELETE_SECRET` (shared by all three sites; signs cross-site account deletion requests, rotate on all three together), `MFA_ENC_KEY` (re-encrypt MFA secrets first), `AUDIT_ID_SALT`, `HONEYPOT_SALT`, `UNSUBSCRIBE_SECRET`, `EXPORT_TOKEN`, `STUDIO_PUBLISH_SECRET`, `VAPID_PRIVATE_KEY`, `RESEND_API_KEY`, `CONTACT_RESEND_API_KEY`, `SIKHI_AGENT_KEYS` |
 | Evidence | `events` audit table (hash-chained; IP for 90 days); Workers Logs at 100% sampling (about 7 days); D1 Time Travel for `sikh-university` |
 | Cross-site check | This Worker reads `sikhi-accounts` and `punjabiuni-db` (`wrangler.toml:109-117`). Treat a compromise as possibly affecting all three account stores |
 | Observers | If observer links are involved, tell both the learner and the observer |

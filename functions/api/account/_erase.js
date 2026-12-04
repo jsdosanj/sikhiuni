@@ -17,6 +17,7 @@
 //    detail and the network fields are nulled and the row is marked redacted, so
 //    the hash chain still verifies (see verifyChain in _audit.js).
 import { ensureAuditSchema, identifierRef } from "../_audit.js";
+import { blockStatement } from "../family/_family-delete.js";
 
 const R2_QUEUE_DDL = "CREATE TABLE IF NOT EXISTS r2_deletion_queue (key TEXT PRIMARY KEY, queued_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT)";
 
@@ -160,7 +161,11 @@ export async function planErasure(env, user, now = Date.now()) {
   // 6. Files to delete from R2, queued in the same transaction.
   for (const key of r2Keys) out.push(db.prepare("INSERT OR IGNORE INTO r2_deletion_queue (key, queued_at) VALUES (?, ?)").bind(key, now));
 
-  // 7. The account itself, last.
+  // 7. The 30-day block on silent re-creation through a sister site (keyed hash
+  // of the email, never the address; family/_family-delete.js).
+  if (email) out.push(await blockStatement(env, email, now));
+
+  // 8. The account itself, last.
   add(["users"], "DELETE FROM users WHERE id=?", uid);
   return { statements: out, r2Keys: [...r2Keys] };
 }

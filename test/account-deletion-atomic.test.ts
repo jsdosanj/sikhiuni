@@ -59,7 +59,8 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("account deletion", () => {
   it("erases everything in one go, keeps other people's records, and answers ok only when complete", async () => {
-    const { sql, env, deleted } = makeEnv();
+    const { sql, env, deleted } = makeEnv({ FAMILY_DELETE_SECRET: "x".repeat(32) });
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ result: "no_account" }), { status: 200 }));
     await logEvent(env, { id: "u1", role: "teacher" }, "enrolled", "course:sikh-history", "consent given");
     await logEvent(env, { id: "u2", role: "learner" }, "enrolled", "course:japji", "consent given");
     const r = await deletePost({ request: req(), env } as any);

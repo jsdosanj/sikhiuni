@@ -1,6 +1,7 @@
 import { verifyFamilyCredentials, familyErrorMessage } from '../../familyCredentials.js';
 import { identifierRef } from "../_audit.js";
 import { suspendedResponse } from '../_suspension.js';
+import { recreationBlocked, RECREATION_BLOCKED_MESSAGE } from '../family/_family-delete.js';
 import { isAgeBlocked, startAgeCheck, hasAgeConfirmation, AGE_CHECK_EXISTING_ACCOUNTS, UNDER_AGE_MESSAGE } from './_age.js';
 import { newId, sessionCookie, logEvent, json } from "../_lib.js";
 import { sessionNeedsMfa } from "./_trusted-device.js";
@@ -69,6 +70,9 @@ export async function onRequestPost({ request, env }) {
       // is made until the age step is answered (owner decision, 2 December 2026;
       // see _age.js). The sign-in is held for 15 minutes and finished by
       // /api/auth/age-confirm.
+      // A Sikhi University account deleted in the last 30 days is not silently
+      // re-created by a sister-site password (family/_family-delete.js).
+      if (await recreationBlocked(env, email)) return json({ error: RECREATION_BLOCKED_MESSAGE, code: 'recreation_blocked' }, 403);
       return holdForAgeStep(env, request, { email, name, source: 'family' });
     }
   }

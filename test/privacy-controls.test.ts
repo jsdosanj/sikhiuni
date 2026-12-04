@@ -131,7 +131,8 @@ describe("2. sign-in log identifiers", () => {
     expect((await verifyChain(env.DB)).broken).toEqual([]);
 
     const r = await deletePost({ request: req("/api/account/delete", { confirm: "DELETE" }), env } as any);
-    expect(r.status).toBe(200);
+    // 202: the sister sites are not reachable here (family deletion); the local erasure is done.
+    expect([200, 202]).toContain(r.status);
     const rows = sql.prepare("SELECT action, target, ip, ua, country, redacted_at FROM events ORDER BY ts").all() as any[];
     expect(JSON.stringify(rows)).not.toMatch(/u1@x\.com|learner1/);
     const redacted = rows.filter((x) => x.redacted_at);

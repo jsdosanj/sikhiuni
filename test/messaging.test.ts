@@ -221,7 +221,7 @@ describe("account deletion", () => {
     await P(messages, "sb", { action: "accept", conversationId: id });
     await P(messages, "sb", { action: "send", conversationId: id, body: "reply" });
     await P(messages, "sa", { action: "block", userId: "cha" });
-    expect((await deletePost({ request: req("sa", "/api/account/delete", { confirm: "DELETE" }), env } as any)).status).toBe(200);
+    expect((await (await deletePost({ request: req("sa", "/api/account/delete", { confirm: "DELETE" }), env } as any)).json()).deleted).toBe(true);
     for (const t of ["dm_conversations", "dm_messages", "user_blocks"]) expect((sql.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as any).n, t).toBe(0);
   });
 });

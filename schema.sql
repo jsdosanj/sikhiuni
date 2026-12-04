@@ -601,3 +601,6 @@ CREATE TABLE IF NOT EXISTS rules_reminders (user_id TEXT PRIMARY KEY, shown_at I
 CREATE TABLE IF NOT EXISTS r2_deletion_queue (key TEXT PRIMARY KEY, queued_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT);
 -- Account suspension (migrations/0040_account_suspensions.sql, functions/api/_suspension.js).
 CREATE TABLE IF NOT EXISTS account_suspensions (user_id TEXT PRIMARY KEY, ground TEXT NOT NULL, reason TEXT NOT NULL, decided_by TEXT, suspended_at INTEGER NOT NULL, until INTEGER);
+-- Family account deletion (migrations/0041_family_account_deletion.sql, functions/api/family/).
+CREATE TABLE IF NOT EXISTS family_delete_outbox (id TEXT PRIMARY KEY, sister TEXT NOT NULL, email TEXT NOT NULL, created_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT);
+CREATE TABLE IF NOT EXISTS deleted_account_blocks (email_ref TEXT PRIMARY KEY, deleted_at INTEGER NOT NULL);
