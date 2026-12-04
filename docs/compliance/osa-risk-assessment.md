@@ -23,7 +23,7 @@ the Register and Risk Profiles current on the day you adopt this.**
 
 | Item | Fact (from the code) |
 |---|---|
-| Provider | Jasvant Dosanjh, an individual, Washington, United States (`site/legal.html`). |
+| Provider | Selfless Services Ltd, England and Wales, company number 17062047, operator and data controller since 6 September 2026 (`site/legal.html`). |
 | UK links (s.4(5)) | Open to UK users; English site; UK is a target market. |
 | Users | Account holders aged 16 and over (self-declared month and year of birth, never stored; `functions/api/auth/`). Anyone can read public pages. |
 | User-to-user functions | Course forums (posts and replies, visible to anyone who views the course, signed in or not; `functions/api/discussions.js`). Direct messages between members of the same course, request then accept, plain text, length-capped, links blocked by the filter (`functions/api/messages.js`). Group boards for course groups (`groups.js`). Peer review of submissions, anonymous by default (`peer-reviews.js`). Journal entries shared with a teacher. Teacher announcements. Teacher profiles (public only when published). |

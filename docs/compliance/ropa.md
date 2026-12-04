@@ -6,7 +6,7 @@ Model: the sikhi.io record (`sikhi.io` repository, `docs/compliance/ropa.md`).
 
 ## Controller
 
-- **Controller:** Jasvant Dosanjh, an individual, Washington, United States ("Since 1 December 2026, Jasvant Dosanjh operates the service personally from Washington, United States, and is the data controller", `site/legal.html:74, 334`).
+- **Controller:** Selfless Services Ltd, a private limited company registered in England and Wales, company number 17062047 ("Since 6 September 2026, Selfless Services Ltd has been the operator and data controller", `site/legal.html`). Updated 4 December 2026 (owner decision: the same date as sikhi.io).
 - **Contact:** akaal@sikhi.io (Zoho Mail, US).
 - **Grievance Officer (India):** Jasvant Dosanjh (`site/legal.html:315`).
 - **Representatives:** "We have not yet appointed a legal representative in the European Union" (`site/legal.html:308`). No UK representative named. See sikhi.io `docs/compliance/representatives.md`.
