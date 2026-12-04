@@ -17,9 +17,7 @@ const userTables = [...schema.matchAll(/CREATE TABLE IF NOT EXISTS (\w+) \(([\s\
 // Exemptions, each with its reason.
 const NOT_EXPORTED: Record<string, string> = {
   password_reset_codes: "short-lived secret",
-  sessions: "secret session ids",
   mfa_backup_codes: "secret (hashed) codes",
-  events: "append-only audit log; the account's own security events are shown at /api/account/activity",
   pending_age_checks: "a sign-in held for at most 15 minutes for its age step; holds only what the sign-in already carried",
 };
 const NOT_DELETED: Record<string, string> = {

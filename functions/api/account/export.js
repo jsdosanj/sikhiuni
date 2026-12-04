@@ -1,7 +1,9 @@
 import { json, getUser, logEvent } from "../_lib.js";
 
 // GET /api/account/export -> downloads everything we hold for the signed-in user
-// as a single JSON file (self-serve data portability).
+// as a single JSON file (self-serve access and data portability). Covers every
+// table with the person's rows (test/data-lifecycle.test.ts checks schema.sql),
+// the audit log by or about them, and consents; secrets are left out.
 export async function onRequestGet({ request, env }) {
   const user = await getUser(env, request);
   if (!user) return json({ error: "unauthorized" }, 401);
@@ -12,9 +14,39 @@ export async function onRequestGet({ request, env }) {
     catch (e) { return []; }
   };
 
+  const email = String(user.email || "").trim().toLowerCase();
+  const accountRow = (await all("SELECT username, created_at, email_verified FROM users WHERE id=?", user.id))[0] || {};
   const data = {
     exported_at: Date.now(),
-    account: user,
+    about_this_file: "Everything Sikhi University holds that is linked to your account, as one JSON file. " +
+      "Left out on purpose: secrets (password hash, session ids, two-factor secret and backup codes, device tokens) " +
+      "and other people's personal details (for example who reviewed or messaged you is shown only as 'from_me' true or false). " +
+      "Stored files are listed by key; email akaal@sikhi.io for copies of the files themselves.",
+    account: { ...user, username: accountRow.username ?? null, created_at: accountRow.created_at ?? null, email_verified: accountRow.email_verified ?? null },
+    // User controls audit, 4 December 2026 (M7): the parts the export used to miss.
+    activity_log: await all(
+      "SELECT ts, action, target, detail, outcome, ip, country, ua, CASE WHEN user_id=?1 THEN 1 ELSE 0 END AS by_me FROM events WHERE user_id=?1 OR subject_user_id=?1 ORDER BY ts", user.id
+    ),
+    sessions: await all("SELECT expires_at, mfa_ok FROM sessions WHERE user_id=?", user.id),
+    consents: {
+      news_emails: user.marketing_optin === 1,
+      courses: await all("SELECT kind, target_id, wording, version, consented_at FROM course_consents WHERE user_id=?", user.id),
+      activity_timer: await all("SELECT enabled, updated_at FROM activity_prefs WHERE user_id=?", user.id),
+      messages_from_classmates: await all("SELECT peer_dms, updated_at FROM dm_prefs WHERE user_id=?", user.id),
+      age_rule: await all("SELECT floor, age_rule_country, confirmed_at FROM age_confirmations WHERE user_id=?", user.id),
+    },
+    dm_messages_received: await all(
+      "SELECT m.conversation_id, m.body, m.created_at FROM dm_messages m JOIN dm_conversations c ON c.id=m.conversation_id " +
+      "WHERE (c.requester_id=?1 OR c.recipient_id=?1) AND m.sender_id<>?1", user.id
+    ),
+    dm_reports_made: await all("SELECT message_id, course_id, reason, status, created_at FROM dm_reports WHERE reporter_id=?", user.id),
+    reports_and_messages_sent_signed_out: await all(
+      "SELECT course_id, category, message, status, created_at FROM feedback WHERE user_id IS NULL AND lower(email)=?", email
+    ),
+    peer_reviews_received: await all(
+      "SELECT p.assignment_id, p.comment, p.rubric_scores, p.submitted_at FROM peer_reviews p JOIN submissions s ON s.id=p.submission_id " +
+      "WHERE s.user_id=? AND p.status='done' AND p.hidden=0", user.id
+    ),
     progress: await all("SELECT course_id, done, passed_score, updated_at FROM progress WHERE user_id=?", user.id),
     enrollments: await all("SELECT kind, target_id, created_at FROM enrollments WHERE user_id=?", user.id),
     certificates: await all("SELECT id, course_id, name, score, issued_at FROM certificates WHERE user_id=?", user.id),
@@ -69,7 +101,7 @@ export async function onRequestGet({ request, env }) {
     forum_follows: await all("SELECT thread_id, created_at FROM forum_subscriptions WHERE user_id=?", user.id),
     course_mutes: await all("SELECT course_id, created_at FROM course_mutes WHERE user_id=?", user.id),
     calendar_feed: await all("SELECT created_at, last_used_at FROM calendar_feeds WHERE user_id=?", user.id),
-    quiz_attempts: await all("SELECT quiz_id, course_id, started_at, submitted_at, score, max_score, status FROM lms_quiz_attempts WHERE user_id=?", user.id),
+    quiz_attempts: await all("SELECT quiz_id, course_id, started_at, submitted_at, answers, results, score, max_score, status FROM lms_quiz_attempts WHERE user_id=?", user.id),
     peer_reviews_written: await all("SELECT assignment_id, comment, rubric_scores, submitted_at FROM peer_reviews WHERE reviewer_id=?", user.id),
     group_memberships: await all("SELECT group_id, course_id, added_at FROM group_members WHERE user_id=?", user.id),
     group_posts: await all("SELECT group_id, body, created_at FROM group_posts WHERE user_id=?", user.id),

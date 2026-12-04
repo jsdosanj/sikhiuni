@@ -8,8 +8,8 @@ Intake, deadlines (one month, extendable by two), identity checks, refusals and 
 
 | Right | On the site | Code | Gaps |
 |---|---|---|---|
-| Access and portability | Download account data (JSON) | `functions/api/account/export.js:15-93` | Omits audit events, file contents (only R2 keys), signed-out feedback and contact rows, peer reviews received and observer-view log rows. The notice says the file holds "everything we hold" (`site/legal.html:196`). For a full request, add those by hand |
-| Deletion | Delete account | `functions/api/account/delete.js:9-129` | See the checklist |
+| Access and portability | Download account data (JSON) | `functions/api/account/export.js` | Since 4 December 2026 it also holds the audit log by or about the person, sessions (expiry only), consents, received direct messages, direct-message reports, reports and messages sent signed out (matched by email), quiz answers and results, peer reviews received, username, created date and verified flag. Still omitted: file contents (R2 keys only; send copies by hand on request) and secrets (password hash, session ids, two-factor secret, device tokens) |
+| Deletion | Delete account | `functions/api/account/delete.js`, `functions/api/account/_erase.js` | One atomic batch; failure deletes nothing and is reported. Stored files queued in `r2_deletion_queue` and retried daily. See the checklist |
 | Correction | Name, country, languages | `me.js:85-106` | Email and username: no self-service; change by hand after confirming the request from the account email |
 | Withdraw course consent | Unenrol | `enrollments.js:48-56` | Deletes enrolment, consent and progress; keeps submissions, quiz attempts, attendance, badges and certificates. Treat a withdrawal request as covering those too unless the learner says otherwise |
 | Object to the activity timer | Switch off and delete history | `activity/settings.js` | None |

@@ -145,3 +145,35 @@ describe("account deletion", () => {
     expect(existsSync("web/src/pages/account-deleted.astro")).toBe(true);
   });
 });
+
+import { onRequestGet as exportGet } from "../functions/api/account/export.js";
+
+describe("account export (audit M7)", () => {
+  it("includes the activity log, received messages, reports, quiz answers, consents and group posts, but no secrets", async () => {
+    const { sql, env } = makeEnv();
+    const now = Date.now();
+    await logEvent(env, { id: "u1", role: "teacher" }, "login", "u1", "password");
+    sql.exec(`
+      INSERT INTO dm_conversations (id, course_id, pair_key, requester_id, recipient_id, status, created_at, last_message_at) VALUES ('c1','C','u1:u2','u2','u1','accepted',${now},${now});
+      INSERT INTO dm_messages (id, conversation_id, sender_id, body, created_at) VALUES ('m1','c1','u2','hello from two',${now}), ('m2','c1','u1','reply from one',${now});
+      INSERT INTO dm_reports (id, message_id, conversation_id, course_id, reporter_id, reason, created_at) VALUES ('r1','m1','c1','C','u1','rude',${now});
+      INSERT INTO feedback (id, user_id, email, category, message, created_at) VALUES ('f2', NULL, 'u1@x.com', 'report', 'report sent signed out', ${now});
+      INSERT INTO lms_quiz_attempts (id, quiz_id, course_id, user_id, started_at, question_ids, perms, answers, results, status) VALUES ('q1','qz','C','u1',${now},'[]','[]','[2,1]','[true,false]','submitted');
+      INSERT INTO course_consents VALUES ('u1','course','C','I agree','v1',${now});
+      INSERT INTO group_posts (id, group_id, user_id, body, created_at) VALUES ('g1','grp','u1','our plan',${now});
+    `);
+    const r = await exportGet({ request: new Request("https://sikhiuni.com/api/account/export", { headers: { cookie: "su_session=s1" } }), env } as any);
+    const d = await r.json();
+    expect(d.account).toMatchObject({ username: "learner1", email_verified: 1 });
+    expect(d.activity_log.map((e: any) => e.action)).toContain("login");
+    expect(d.dm_messages_sent.map((m: any) => m.body)).toEqual(["reply from one"]);
+    expect(d.dm_messages_received.map((m: any) => m.body)).toEqual(["hello from two"]);
+    expect(d.dm_reports_made).toHaveLength(1);
+    expect(d.reports_and_messages_sent_signed_out.map((f: any) => f.message)).toContain("report sent signed out");
+    expect(d.quiz_attempts[0]).toMatchObject({ answers: "[2,1]", results: "[true,false]" });
+    expect(d.consents.courses).toHaveLength(1);
+    expect(d.group_posts.map((p: any) => p.body)).toEqual(["our plan"]);
+    expect(d.sessions[0]).not.toHaveProperty("id");
+    expect(JSON.stringify(d)).not.toContain('"s1"');
+  });
+});
