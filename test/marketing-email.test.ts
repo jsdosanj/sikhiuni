@@ -3,6 +3,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { sendMarketingEmail } from "../functions/api/_notify.js";
+import { onRequestPost as unsubPost, onRequestGet as unsubGet, unsubscribeUrl } from "../functions/api/unsubscribe.js";
 
 let sql: DatabaseSync, sent: any[];
 const envWith = (extra: Record<string, unknown>) => {
@@ -30,11 +31,37 @@ describe("sendMarketingEmail", () => {
     expect(sent).toHaveLength(0);
   });
   it("with an address and an opt-in, sends once with the operator and the address in the footer", async () => {
-    const r = await sendMarketingEmail(envWith({ MAIL_POSTAL_ADDRESS: "PO Box 1, Example City" }), "yes", "News", "Hello");
+    const r = await sendMarketingEmail(envWith({ MAIL_POSTAL_ADDRESS: "PO Box 1, Example City", UNSUBSCRIBE_SECRET: "s" }), "yes", "News", "Hello");
     expect(r).toEqual({ sent: true });
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toEqual(["yes@x.com"]);
     expect(sent[0].text).toContain("Jasvant Dosanjh");
     expect(sent[0].text).toContain("PO Box 1, Example City");
+  });
+
+  // User controls audit, 4 December 2026 (M14): one-click unsubscribe without sign-in.
+  it("refuses without an unsubscribe signing secret", async () => {
+    const r = await sendMarketingEmail(envWith({ MAIL_POSTAL_ADDRESS: "PO Box 1" }), "yes", "News", "Hello");
+    expect(r).toEqual({ sent: false, reason: "no_unsubscribe" });
+    expect(sent).toHaveLength(0);
+  });
+  it("every news email carries a signed-out unsubscribe link and RFC 8058 headers that work", async () => {
+    const env = envWith({ MAIL_POSTAL_ADDRESS: "PO Box 1", UNSUBSCRIBE_SECRET: "s" });
+    await sendMarketingEmail(env, "yes", "News", "Hello");
+    const h = sent[0].headers;
+    expect(h["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+    const url = h["List-Unsubscribe"].slice(1, -1);
+    expect(url).toMatch(/^https:\/\/sikhiuni\.com\/api\/unsubscribe\?u=yes&s=news&t=/);
+    expect(sent[0].text).toContain(url);
+    expect(await (await unsubGet({ request: new Request(url), env } as any)).text()).toContain("Stop news emails?");
+    const r = await unsubPost({ request: new Request(url, { method: "POST", body: "List-Unsubscribe=One-Click", headers: { "content-type": "application/x-www-form-urlencoded" } }), env } as any);
+    expect(r.status).toBe(200);
+    expect((sql.prepare("SELECT marketing_optin FROM users WHERE id='yes'").get() as any).marketing_optin).toBe(0);
+    expect(await sendMarketingEmail(env, "yes", "News", "Again")).toEqual({ sent: false, reason: "not_opted_in" });
+  });
+  it("a notification unsubscribe token cannot be reused as a news one", async () => {
+    const env = envWith({ UNSUBSCRIBE_SECRET: "s" });
+    const forged = (await unsubscribeUrl(env, "yes"))! + "&s=news";
+    expect((await unsubPost({ request: new Request(forged, { method: "POST" }), env } as any)).status).toBe(400);
   });
 });

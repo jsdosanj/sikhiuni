@@ -12,7 +12,7 @@ import { schemaOnce } from "./_schema-once.js";
 import { newId } from "./_lib.js";
 import { pushConfigured, sendPush } from "../push-sender.js";
 import { ensurePolicies } from "./course-policies.js";
-import { unsubscribeUrl } from "./unsubscribe.js";
+import { unsubscribeUrl, newsUnsubscribeUrl } from "./unsubscribe.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -96,9 +96,10 @@ export async function sendEmail(env, to, subject, text, userId = null) {
  * nothing, while MAIL_POSTAL_ADDRESS is empty. It also refuses anyone who has not opted
  * in (users.marketing_optin = 1). Returns { sent: true } or { sent: false, reason }.
  *
- * Before the first real send, the owner still has to decide the consent scope and add an
- * unsubscribe that works without signing in (audit section 9, item 10). Today the footer
- * points at the opt-in box on the signed-in dashboard.
+ * Every news email carries a one-click unsubscribe that works without signing in (user
+ * controls audit M14; PECR reg. 22, CAN-SPAM, RFC 8058, Gmail and Yahoo bulk-sender
+ * rules): a signed link in the text and List-Unsubscribe plus List-Unsubscribe-Post
+ * headers. Without the signing secret (UNSUBSCRIBE_SECRET or MFA_ENC_KEY) it refuses.
  */
 export async function sendMarketingEmail(env, userId, subject, text) {
   const address = String(env.MAIL_POSTAL_ADDRESS || "").trim();
@@ -109,13 +110,19 @@ export async function sendMarketingEmail(env, userId, subject, text) {
   const u = userId ? await env.DB.prepare("SELECT email, marketing_optin FROM users WHERE id=?").bind(userId).first() : null;
   if (!u || u.marketing_optin !== 1 || !u.email) return { sent: false, reason: "not_opted_in" };
   if (!env.RESEND_API_KEY || typeof fetch !== "function") return { sent: false, reason: "mail_not_configured" };
-  const footer = `\n\nYou are getting this because you asked for news from Sikhi University. To stop, untick "Email me about new courses and features" on your dashboard: https://sikhiuni.com/dashboard.html\n` +
+  const unsub = await newsUnsubscribeUrl(env, userId);
+  if (!unsub) {
+    console.warn("marketing_email_refused", "no unsubscribe signing secret");
+    return { sent: false, reason: "no_unsubscribe" };
+  }
+  const footer = `\n\nYou are getting this because you asked for news from Sikhi University. Unsubscribe with one click, no sign-in needed: ${unsub}\n` +
     `Sikhi University is run by Jasvant Dosanjh · ${address}`;
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: env.MAIL_FROM || "Sikhi University <login@sikhiuni.com>", to: [u.email], reply_to: replyTo(env), subject: String(subject).slice(0, 160), text: String(text) + footer }),
+      body: JSON.stringify({ from: env.MAIL_FROM || "Sikhi University <login@sikhiuni.com>", to: [u.email], reply_to: replyTo(env), subject: String(subject).slice(0, 160), text: String(text) + footer,
+        headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }),
       signal: AbortSignal.timeout(5000),
     });
     return res.ok ? { sent: true } : { sent: false, reason: "send_failed" };

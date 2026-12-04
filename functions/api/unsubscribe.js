@@ -16,11 +16,18 @@ import { ensureNotifications, resolvePrefs, KINDS } from "./_notify.js";
 const enc = new TextEncoder();
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-async function sign(env, userId) {
+// Two scopes share this endpoint. Notification links (no `s`) sign the bare user
+// id, as before, so links already in inboxes keep working. News links (s=news, user
+// controls audit M14) sign "news:" + the user id, so neither link can be turned into
+// the other.
+const SCOPES = new Set(["news"]);
+const scopeOf = (sp) => (SCOPES.has(sp.get("s")) ? sp.get("s") : null);
+
+async function sign(env, userId, scope = null) {
   const secret = env.UNSUBSCRIBE_SECRET || env.MFA_ENC_KEY;
   if (!secret) return null;
   const key = await crypto.subtle.importKey("raw", enc.encode("unsubscribe:v1:" + secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return b64url(await crypto.subtle.sign("HMAC", key, enc.encode(String(userId)))).slice(0, 32);
+  return b64url(await crypto.subtle.sign("HMAC", key, enc.encode((scope ? scope + ":" : "") + String(userId)))).slice(0, 32);
 }
 
 /** The signed unsubscribe URL for a user, or null when no signing secret is configured. */
@@ -29,9 +36,15 @@ export async function unsubscribeUrl(env, userId) {
   return t ? `https://sikhiuni.com/api/unsubscribe?u=${encodeURIComponent(userId)}&t=${t}` : null;
 }
 
-async function valid(env, u, t) {
+/** The signed one-click link that stops NEWS emails (marketing_optin), or null without a secret. */
+export async function newsUnsubscribeUrl(env, userId) {
+  const t = await sign(env, userId, "news");
+  return t ? `https://sikhiuni.com/api/unsubscribe?u=${encodeURIComponent(userId)}&s=news&t=${t}` : null;
+}
+
+async function valid(env, u, t, scope = null) {
   if (!u || !t || u.length > 64) return false;
-  const want = await sign(env, u);
+  const want = await sign(env, u, scope);
   if (!want || want.length !== t.length) return false;
   let diff = 0;
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ t.charCodeAt(i);
@@ -44,8 +57,13 @@ const page = (body) => new Response(`<!doctype html><html lang="en"><head><meta 
 
 export async function onRequestGet({ request, env }) {
   const sp = new URL(request.url).searchParams;
-  if (!(await valid(env, sp.get("u"), sp.get("t")))) return page("<h1>This link isn't valid</h1><p>Manage your emails from <a href=\"/notifications#settings\">your notification settings</a> after signing in.</p>");
-  const action = `/api/unsubscribe?u=${encodeURIComponent(sp.get("u"))}&t=${encodeURIComponent(sp.get("t"))}`;
+  const scope = scopeOf(sp);
+  if (!(await valid(env, sp.get("u"), sp.get("t"), scope))) return page("<h1>This link isn't valid</h1><p>Manage your emails from <a href=\"/notifications#settings\">your notification settings</a> after signing in.</p>");
+  const action = `/api/unsubscribe?u=${encodeURIComponent(sp.get("u"))}${scope ? "&s=" + scope : ""}&t=${encodeURIComponent(sp.get("t"))}`;
+  if (scope === "news") {
+    return page(`<h1>Stop news emails?</h1><p>You'll stop getting emails from Sikhi University about new courses and features. Course notifications and essential account emails are not affected.</p>
+<form method="post" action="${action}"><button type="submit">Unsubscribe</button></form>`);
+  }
   return page(`<h1>Stop notification emails?</h1><p>You'll stop getting course notification emails from Sikhi University (grades, announcements, messages, daily summaries). You'll still see notifications when you sign in, and we'll still send essential account emails such as password resets.</p>
 <form method="post" action="${action}"><button type="submit">Unsubscribe</button></form><p style="margin-top:1.5rem"><a href="/notifications#settings">Choose which emails you get instead</a></p>`);
 }
@@ -53,7 +71,16 @@ export async function onRequestGet({ request, env }) {
 export async function onRequestPost({ request, env }) {
   const sp = new URL(request.url).searchParams;
   const u = sp.get("u");
-  if (!(await valid(env, u, sp.get("t")))) return json({ error: "invalid link" }, 400);
+  const scope = scopeOf(sp);
+  if (!(await valid(env, u, sp.get("t"), scope))) return json({ error: "invalid link" }, 400);
+  const pressed = (request.headers.get("content-type") || "").includes("form") && !(await request.clone().text()).includes("List-Unsubscribe");
+  if (scope === "news") {
+    await env.DB.prepare("UPDATE users SET marketing_optin=0 WHERE id=?").bind(u).run();
+    await logEvent(env, { id: u, role: null }, "marketing_optin_update", null, "off (unsubscribe link)", { subject: u, targetType: "user" });
+    return pressed
+      ? page("<h1>You're unsubscribed</h1><p>You won't get news emails from Sikhi University any more. You can turn them back on from your Profile page.</p>")
+      : json({ ok: true });
+  }
   await ensureNotifications(env);
   const row = await env.DB.prepare("SELECT prefs FROM notification_prefs WHERE user_id=?").bind(u).first();
   let stored = {};
@@ -64,7 +91,7 @@ export async function onRequestPost({ request, env }) {
     .bind(u, JSON.stringify(prefs), Date.now()).run();
   await logEvent(env, { id: u, role: null }, "email_unsubscribed", u, "all notification email", { subject: u, targetType: "user" });
   // One-click clients POST and ignore the body; a person who pressed the button gets a page.
-  if ((request.headers.get("content-type") || "").includes("form") && !(await request.clone().text()).includes("List-Unsubscribe")) {
+  if (pressed) {
     return page("<h1>You're unsubscribed</h1><p>You won't get course notification emails any more. You can turn them back on any time in <a href=\"/notifications#settings\">your notification settings</a>.</p>");
   }
   return json({ ok: true });
